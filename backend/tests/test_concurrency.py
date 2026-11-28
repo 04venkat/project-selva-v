@@ -104,7 +104,7 @@ async def _book(client: httpx.AsyncClient, slot_id: int, party: int, key: str | 
 
 @pytest_asyncio.fixture(loop_scope="session")
 async def isolated_slot(request):
-    """A fresh six-person window for one test, removed afterwards."""
+    """A fresh window with capacity six, for one test, removed afterwards."""
     start = time(*request.param)
     slot_id = await _make_slot(start)
     yield slot_id

@@ -19,10 +19,16 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-from sqlalchemy import text
+from collections import defaultdict
+from datetime import date
+
+from redis.asyncio import Redis
+from sqlalchemy import select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
-from app.db.models import KnowledgeChunk
+from app.cache.redis_client import delete_matching
+from app.config import settings
+from app.db.models import KnowledgeChunk, ShrineEvent
 from app.db.session import AsyncSessionLocal, engine
 from app.rag.llm import embed_texts, make_genai_client
 
@@ -85,10 +91,66 @@ def chunk_document(path: Path) -> list[Chunk]:
     return chunks
 
 
+def calendar_chunks(events: list[ShrineEvent]) -> list[Chunk]:
+    """One chunk per month from the events table, so "what is this month" has a source.
+
+    Built from the database rather than a hand-written file, so it always matches
+    what the calendar page shows. Dates are the approximations stored by the seed.
+    """
+    by_month: dict[str, list[ShrineEvent]] = defaultdict(list)
+    for e in events:
+        by_month[e.event_date.strftime("%Y-%m")].append(e)
+
+    chunks: list[Chunk] = []
+    for month_key in sorted(by_month):
+        year, month = (int(p) for p in month_key.split("-"))
+        label = date(year, month, 1).strftime("%B %Y")
+        lines = [
+            f"Sacred calendar for {label}. Lunar dates are approximate; confirm with the local panchang.",
+        ]
+        for e in sorted(by_month[month_key], key=lambda x: x.event_date):
+            booking = "Booking required." if e.requires_slot_booking else "Walk-in, no booking needed."
+            tithi = f" {e.lunar_tithi}." if e.lunar_tithi else ""
+            day = e.event_date.strftime("%A %d %B")
+            lines.append(f"- {day}: {e.title}.{tithi} {e.description or ''} {booking}".rstrip())
+        chunks.append(Chunk(source_doc="Sacred Calendar", section_title=label, content="\n".join(lines)))
+
+    # One chunk listing every full and new moon in the calendar, so questions such
+    # as "when is the next full moon" match directly. The visitor's "today" is in
+    # the prompt, so the model can pick the next date from this list.
+    moons = sorted((e for e in events if e.title.startswith(("Purnima", "Amavasya"))), key=lambda x: x.event_date)
+    if moons:
+        full = [e.event_date.strftime("%A %d %B %Y") for e in moons if e.title.startswith("Purnima")]
+        new = [e.event_date.strftime("%A %d %B %Y") for e in moons if e.title.startswith("Amavasya")]
+        chunks.append(
+            Chunk(
+                source_doc="Sacred Calendar",
+                section_title="Moon Phases: Full Moon and New Moon Dates",
+                content=(
+                    "Moon phases in the shrine's calendar. These are approximate dates for the "
+                    "Purnima (full moon) and Amavasya (new moon) days, based on the average lunar month; "
+                    "confirm with the local panchang. The exact time of the moon's phase is not recorded.\n"
+                    f"Full moon (Purnima) dates: {'; '.join(full) or 'none listed'}.\n"
+                    f"New moon (Amavasya) dates: {'; '.join(new) or 'none listed'}."
+                ),
+            )
+        )
+    return chunks
+
+
 async def ingest(paths: list[Path]) -> dict[str, int]:
+    """Ingest the corpus and prune chunks that are no longer part of it.
+
+    Pruning matters: without it, a rewritten document keeps its old chunks, and
+    the assistant keeps citing text that was removed.
+    """
     chunks: list[Chunk] = []
     for path in paths:
         chunks.extend(chunk_document(path))
+
+    async with AsyncSessionLocal() as db:
+        events = list((await db.execute(select(ShrineEvent))).scalars())
+    chunks.extend(calendar_chunks(events))
 
     # Dedupe within this run as well as against the table.
     unique: dict[str, Chunk] = {}
@@ -96,6 +158,14 @@ async def ingest(paths: list[Path]) -> dict[str, int]:
         unique.setdefault(c.content_hash, c)
 
     async with AsyncSessionLocal() as db, db.begin():
+        # Delete every chunk whose hash is not in the current corpus.
+        pruned = (
+            await db.execute(
+                text("DELETE FROM knowledge_chunks WHERE NOT (content_hash = ANY(:hashes))"),
+                {"hashes": list(unique)},
+            )
+        ).rowcount
+
         existing_rows = await db.execute(
             text("SELECT content_hash FROM knowledge_chunks WHERE content_hash = ANY(:hashes)"),
             {"hashes": list(unique)},
@@ -127,6 +197,7 @@ async def ingest(paths: list[Path]) -> dict[str, int]:
             inserted += len(result.all())
 
     return {
+        "pruned": pruned,
         "chunks_found": len(chunks),
         "unique_chunks": len(unique),
         "already_present": len(unique) - len(new_chunks),
@@ -140,6 +211,12 @@ async def _main() -> None:
     if not paths:
         sys.exit(f"No Markdown documents found in {DOCS_DIR}")
     stats = await ingest(paths)
+    # Answers cached before this ingest may cite text that has just changed.
+    redis = Redis.from_url(settings.REDIS_URL, decode_responses=True)
+    try:
+        stats["answer_cache_cleared"] = await delete_matching(redis, "rag:answer:*")
+    finally:
+        await redis.aclose()
     print(f"Ingested {len(paths)} documents from {DOCS_DIR}: {stats}")
     await engine.dispose()
 

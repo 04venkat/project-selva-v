@@ -22,7 +22,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from redis.asyncio import Redis
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app.cache.redis_client import delete_matching
@@ -61,6 +61,8 @@ class EventSpec:
     lunar_tithi: str | None
     description: str
     windows: list[Window]
+    # False for walk-in observances: no slots are created and no booking is needed.
+    requires_slot_booking: bool = True
 
 
 def _moon_instants(start: date, end: date) -> tuple[list[datetime], list[datetime]]:
@@ -124,6 +126,32 @@ def build_events(start: date, end: date) -> list[EventSpec]:
             )
         d += timedelta(days=1)
 
+    # Walk-in observances: the full and new moon days. They need no booking, and
+    # a date that already has a slot-enforced event keeps that event only, so a
+    # visitor is never told both rules apply to the same day.
+    for fm in full_moons:
+        d = fm.astimezone(LOCAL_TZ).date()
+        if start <= d <= end and d not in specs:
+            specs[d] = EventSpec(
+                d,
+                "Purnima, full moon (approx.)",
+                "Purnima",
+                "Full-moon day, observed by many devotees with prayer, fasting or charity. Walk-in visitors are welcome without a booking. Date approximate: confirm with the local panchang.",
+                [],
+                requires_slot_booking=False,
+            )
+    for nm in new_moons:
+        d = nm.astimezone(LOCAL_TZ).date()
+        if start <= d <= end and d not in specs:
+            specs[d] = EventSpec(
+                d,
+                "Amavasya, new moon (approx.)",
+                "Amavasya",
+                "New-moon day, observed by many families with prayer and charity. Walk-in visitors are welcome without a booking. Date approximate: confirm with the local panchang.",
+                [],
+                requires_slot_booking=False,
+            )
+
     return sorted(specs.values(), key=lambda s: s.event_date)
 
 
@@ -158,16 +186,16 @@ HERITAGE = [
     },
     {
         "section_key": "history",
-        "title": "How the Street Shrine Began",
+        "title": "How the Shrine Began",
         "subtitle": "The history of the shrine",
         "body_markdown": "> PLACEHOLDER: replace with the verified history from the shrine committee.",
         "display_order": 2,
     },
     {
-        "section_key": "six-person-street",
-        "title": "Why Windows Hold Six",
-        "subtitle": "Keeping the street safe",
-        "body_markdown": "The street has room for about six people at a time, so each darshan window is capped at six.",
+        "section_key": "darshan-windows",
+        "title": "Darshan Windows",
+        "subtitle": "How visits are arranged",
+        "body_markdown": "Darshan is offered in timed windows of fifteen minutes, so that every visitor can take their time at the shrine.",
         "display_order": 3,
     },
 ]
@@ -198,7 +226,7 @@ async def seed() -> dict[str, int]:
                     title=spec.title,
                     lunar_tithi=spec.lunar_tithi,
                     description=spec.description,
-                    requires_slot_booking=True,
+                    requires_slot_booking=spec.requires_slot_booking,
                     ritual_schedule_json={
                         "windows": [
                             {"start": w.start.strftime("%H:%M"), "end": w.end.strftime("%H:%M")}
@@ -220,6 +248,9 @@ async def seed() -> dict[str, int]:
                 .returning(DarshanSlot.id)
             )
             stats["slots_inserted"] = len(result.all())
+
+        # Retired heritage entry. Upserting does not remove old rows, so delete it here.
+        await db.execute(delete(HeritageEntry).where(HeritageEntry.section_key == "six-person-street"))
 
         # Heritage: upsert, so edits to the text in this file propagate on re-seed.
         for entry in HERITAGE:

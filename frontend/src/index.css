@@ -1,0 +1,140 @@
+@import "tailwindcss";
+
+/* Shrine editorial tokens, from .claude/skills/shrine-editorial-ui/SKILL.md. */
+@theme {
+  --color-canvas: #faf7f2;
+  --color-parchment: #f3ede2;
+  --color-ink: #1c1917;
+  --color-ink-2: #57534e;
+  --color-kumkum: #9a3412;
+  --color-brass: #d6c7b2;
+
+  --font-display: 'Cormorant Garamond', Georgia, serif;
+  --font-sans: 'Plus Jakarta Sans', system-ui, sans-serif;
+
+  /* Strong ease-out, from the animate skill's UI curve. Used for every entrance and exit. */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@layer base {
+  html {
+    background: var(--color-canvas);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+  body {
+    min-height: 100dvh;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-kumkum);
+    outline-offset: 2px;
+  }
+  /* Tailwind's reset leaves buttons with the default cursor. Make the affordance explicit. */
+  button:not(:disabled),
+  [role='tab']:not(:disabled),
+  a[href] {
+    cursor: pointer;
+  }
+  button:disabled,
+  [role='tab']:disabled {
+    cursor: not-allowed;
+  }
+  /* Press feedback: a slight compression while the pointer is down. */
+  button:not(:disabled) {
+    transition-property: transform, background-color, border-color, color, box-shadow;
+    transition-duration: 150ms;
+    transition-timing-function: var(--ease-out);
+  }
+  button:not(:disabled):active {
+    transform: scale(0.97);
+  }
+}
+
+/* One-shot ring on click. Added and removed by a click listener in main.tsx. */
+@keyframes click-ring {
+  0% { box-shadow: 0 0 0 0 rgb(154 52 18 / 0.4); }
+  100% { box-shadow: 0 0 0 12px rgb(154 52 18 / 0); }
+}
+.is-pulsing {
+  animation: click-ring 500ms var(--ease-out) 1;
+}
+
+/* Success pulse on a confirmed booking: a single emphasis, then still. */
+@keyframes success-pulse {
+  0% { box-shadow: 0 0 0 0 rgb(154 52 18 / 0.35); }
+  100% { box-shadow: 0 0 0 16px rgb(154 52 18 / 0); }
+}
+
+/* Drawer enters from the right and leaves the way it came. */
+@keyframes drawer-in {
+  from { transform: translateX(100%); }
+  to { transform: translateX(0); }
+}
+@keyframes drawer-out {
+  from { transform: translateX(0); }
+  to { transform: translateX(100%); }
+}
+@keyframes overlay-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes overlay-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+/* Masked wipe: a section's content is revealed top to bottom, once. */
+@keyframes mask-wipe {
+  from { clip-path: inset(0 0 100% 0); }
+  to { clip-path: inset(0 0 0 0); }
+}
+
+/* Blur crossfade: a state swap resolves from soft focus rather than a hard cut. */
+@keyframes blur-in {
+  from { opacity: 0; filter: blur(4px); }
+  to { opacity: 1; filter: blur(0); }
+}
+
+.animate-success-pulse {
+  animation: success-pulse 900ms var(--ease-out) 1;
+}
+.animate-drawer-in {
+  animation: drawer-in 320ms var(--ease-out);
+}
+.animate-drawer-out {
+  animation: drawer-out 200ms var(--ease-out) forwards;
+}
+.animate-overlay-in {
+  animation: overlay-in 220ms ease-out;
+}
+.animate-overlay-out {
+  animation: overlay-out 200ms ease-out forwards;
+}
+.animate-mask-wipe {
+  animation: mask-wipe 520ms var(--ease-out) both;
+}
+.animate-blur-in {
+  animation: blur-in 320ms var(--ease-out) both;
+}
+
+/* Reduced motion keeps the state changes and removes the movement. Crossfades and
+   the pulse are cut to a short fade, so the user still sees the change. */
+@media (prefers-reduced-motion: reduce) {
+  .animate-success-pulse,
+  .animate-drawer-in,
+  .animate-drawer-out,
+  .animate-mask-wipe,
+  .is-pulsing {
+    animation: none;
+  }
+  button:not(:disabled):active {
+    transform: none;
+  }
+  .animate-overlay-in,
+  .animate-overlay-out,
+  .animate-blur-in {
+    animation-duration: 120ms;
+    filter: none;
+  }
+}

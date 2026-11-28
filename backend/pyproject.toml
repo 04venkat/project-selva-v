@@ -1,7 +1,7 @@
 [project]
 name = "backend"
 version = "0.1.0"
-description = "Street Ganesh shrine backend (FastAPI + pgvector + Redis)"
+description = "Selva Vinayagar Shrine backend (FastAPI + pgvector + Redis)"
 authors = [
     { name = "venkat", email = "venkatram2001@gmail.com" }
 ]

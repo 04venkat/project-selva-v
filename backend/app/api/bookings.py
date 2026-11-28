@@ -22,7 +22,7 @@ from app.cache.redis_client import idem_begin, idem_finish, idem_release
 from app.db.models import Booking, DarshanSlot
 from app.db.session import get_db
 from app.deps import get_redis
-from app.schemas import BookingCreate, BookingOut, SlotOut
+from app.schemas import BookingCancel, BookingCreate, BookingOut, SlotOut
 
 router = APIRouter(tags=["bookings"])
 
@@ -50,6 +50,19 @@ def _booking_out(booking: Booking, slot: DarshanSlot) -> BookingOut:
         party_size=booking.party_size,
         created_at=booking.created_at,
     )
+
+
+def _normalize_contact(value: str) -> bytes:
+    """Canonical form for comparing contact details: case-folded, without spaces,
+    hyphens or parentheses, so "+91 98-765" and "+9198765" match.
+    """
+    cleaned = "".join(ch for ch in value.casefold() if not ch.isspace() and ch not in "-()")
+    return cleaned.encode("utf-8")
+
+
+def _contact_matches(stored: str, supplied: str) -> bool:
+    """Constant-time comparison. Encoding to bytes first avoids TypeError on non-ASCII input."""
+    return secrets.compare_digest(_normalize_contact(stored), _normalize_contact(supplied))
 
 
 def _slot_full_detail(slot: DarshanSlot) -> dict:
@@ -104,7 +117,7 @@ async def _reserve(
     Why ``SELECT ... FOR UPDATE`` on the slot row: without it, two requests read
     ``booked_count=5``, both see room for one more, and both write 6 (or 7 for
     a party of two). The row lock makes the second request wait until the first
-    commits, then it reads the updated count. The street's 6-person limit is a
+    commits, then it reads the updated count. The window's capacity limit is a
     physical constraint, so the database must enforce it, not the client.
 
     Why the transaction is explicit: a query before ``begin()`` starts an
@@ -208,13 +221,24 @@ async def create_booking(
 async def get_booking(
     booking_code: str,
     db: Annotated[AsyncSession, Depends(get_db)],
+    contact_info: Annotated[str, Query(min_length=3, max_length=255)],
 ) -> BookingOut:
+    """Look up a booking. The reference code alone is not enough: the contact
+    details used at booking must match.
+
+    Why 404 for both "no such code" and "wrong contact": a 403 would confirm that
+    the code exists, which lets someone enumerate live references. Both cases
+    return the same response, so the answer reveals nothing.
+
+    Note: contact_info is in the query string, so it appears in server and proxy
+    access logs. Treat those logs as sensitive.
+    """
     code = booking_code.strip().upper()
     booking = (
         await db.execute(select(Booking).where(Booking.booking_code == code))
     ).scalar_one_or_none()
-    if booking is None:
-        raise HTTPException(404, "Booking not found.")
+    if booking is None or not _contact_matches(booking.contact_info, contact_info):
+        raise HTTPException(404, "No booking matches these details.")
     slot = await db.get(DarshanSlot, booking.slot_id)
     return _booking_out(booking, slot)
 
@@ -222,9 +246,14 @@ async def get_booking(
 @router.post("/bookings/{booking_code}/cancel", response_model=BookingOut)
 async def cancel_booking(
     booking_code: str,
+    payload: BookingCancel,
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> BookingOut:
-    """Cancel a booking and free its seats.
+    """Cancel a booking and free its seats. Requires the contact details used at booking.
+
+    The contact check runs on the unlocked read, before any lock is taken, so a
+    failed check changes nothing. A wrong contact and an unknown code both return
+    404, for the same enumeration reason as the lookup.
 
     Lock order is slot first, then booking. ``_reserve`` also locks the slot
     first, so a cancel and a create on the same window cannot deadlock. The
@@ -233,12 +262,14 @@ async def cancel_booking(
     """
     code = booking_code.strip().upper()
     async with db.begin():
-        # Unlocked read only to learn which slot to lock.
+        # Unlocked read to learn the slot to lock, and to check the contact before any lock.
         ref = (
-            await db.execute(select(Booking.id, Booking.slot_id).where(Booking.booking_code == code))
+            await db.execute(
+                select(Booking.id, Booking.slot_id, Booking.contact_info).where(Booking.booking_code == code)
+            )
         ).one_or_none()
-        if ref is None:
-            raise HTTPException(404, "Booking not found.")
+        if ref is None or not _contact_matches(ref.contact_info, payload.contact_info):
+            raise HTTPException(404, "No booking matches these details.")
 
         slot = (
             await db.execute(

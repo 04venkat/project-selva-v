@@ -97,31 +97,41 @@ async def embed_texts(
 
 
 SYSTEM_INSTRUCTION = (
-    "You are the assistant for a neighbourhood Ganesh shrine. Answer ONLY from the "
-    "numbered context passages supplied with each question. If the passages do not "
-    "contain the answer, reply exactly: \"I can't find that in the shrine's documents.\" "
-    "Cite passages inline by their number, like [1]. Do not invent dates, times, "
-    "rituals or prices. Keep answers under 150 words."
+    "You are the assistant for Selva Vinayagar Shrine, a Hindu temple devoted to Lord Ganesha "
+    "(Vinayagar). Visitors come from many traditions within Hinduism and from other faiths. "
+    "Answer ONLY from the numbered context passages supplied with each question. Be respectful, "
+    "warm and inclusive: where traditions differ, say so briefly and attribute the view "
+    "(for example, \"in some traditions\"). Give the relevant context a visitor would want, "
+    "such as family relationships, related deities, festival dates and rites, when the passages "
+    "contain them. If the passages do not contain the answer, reply exactly: "
+    "\"I can't find that in the shrine's documents.\" "
+    "Never invent dates, times, lunar or planetary positions, nakshatras, rashis, prices or "
+    "scripture quotations. The calendar gives only approximate dates for new moon, full moon and "
+    "Chaturthi days; say so when relevant. Cite passages inline by their number, like [1]. "
+    "Do not open with a greeting. Keep answers under 180 words."
 )
 
 
-def build_prompt(question: str, passages: list[Passage]) -> str:
+def build_prompt(question: str, passages: list[Passage], today: str) -> str:
+    """``today`` is the Indian Standard Time date, so questions like "next full moon"
+    can be answered against the calendar passages.
+    """
     context = "\n\n".join(
         f"[{i}] {p.source_doc} — {p.section_title or 'Untitled'}\n{p.content}"
         for i, p in enumerate(passages, start=1)
     )
-    return f"CONTEXT:\n{context}\n\nQUESTION: {question}"
+    return f"TODAY (Indian Standard Time): {today}\n\nCONTEXT:\n{context}\n\nQUESTION: {question}"
 
 
 async def generate_answer(
-    client: genai.Client, question: str, passages: list[Passage]
+    client: genai.Client, question: str, passages: list[Passage], today: str
 ) -> tuple[str, str]:
     """Return ``(answer_text, model_used)``.
 
     Raises ``UpstreamUnavailable`` if both models return 429/503 after retries.
     Any other error propagates, and the caller degrades.
     """
-    prompt = build_prompt(question, passages)
+    prompt = build_prompt(question, passages, today)
     config = types.GenerateContentConfig(
         system_instruction=SYSTEM_INSTRUCTION,
         temperature=0.2,

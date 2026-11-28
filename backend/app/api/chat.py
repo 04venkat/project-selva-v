@@ -16,7 +16,9 @@ keep serving raw excerpts after the model recovered.
 from __future__ import annotations
 
 import asyncio
+from datetime import datetime
 from typing import Annotated
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from google import genai
@@ -46,7 +48,7 @@ REFUSAL = (
     "I can't find that in the shrine's documents, so I won't guess. "
     "Please ask the shrine volunteers directly."
 )
-REFUSAL_MARKER = "i can't find that in the shrine's documents"
+REFUSAL_MARKER = "i can't find that in the shrine's documents"  # must match SYSTEM_INSTRUCTION
 DEGRADED = (
     "The answer service is busy right now. These are the most relevant passages "
     "from the shrine's documents."
@@ -94,8 +96,10 @@ async def chat(
     redis: Annotated[Redis, Depends(get_redis)],
     client: Annotated[genai.Client, Depends(get_genai)],
 ) -> ChatResponse:
-    # Hashed so cache keys stay short, even for a 500-character question.
-    cache_key = f"rag:answer:{query_hash(payload.question)}"
+    today = datetime.now(ZoneInfo("Asia/Kolkata")).date().isoformat()
+    # Hashed so keys stay short. The date is part of the key so an answer about "the
+    # next full moon" is not replayed after the day has changed.
+    cache_key = f"rag:answer:{query_hash(payload.question)}:{today}"
     cached = await cache_get_json(redis, cache_key)
     if cached is not None:
         return ChatResponse(**cached, mode="cached")
@@ -124,7 +128,7 @@ async def chat(
 
     try:
         answer, model_used = await asyncio.wait_for(
-            generate_answer(client, payload.question, passages),
+            generate_answer(client, payload.question, passages, today),
             timeout=GENERATION_BUDGET_S,
         )
     except Exception:

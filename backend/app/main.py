@@ -40,7 +40,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         await engine.dispose()
 
 
-app = FastAPI(title="Street Ganesh Shrine API", lifespan=lifespan)
+app = FastAPI(title="Selva Vinayagar Shrine API", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,

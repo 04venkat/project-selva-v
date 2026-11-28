@@ -48,7 +48,7 @@ def _fake_client(side_effects: dict[str, list]) -> SimpleNamespace:
 
 
 PASSAGES = [
-    Passage(source_doc="Test Doc", section_title="Test Section", content="Six people per window.", distance=0.2)
+    Passage(source_doc="Test Doc", section_title="Test Section", content="Each window is fifteen minutes.", distance=0.2)
 ]
 
 
@@ -60,7 +60,7 @@ def _no_backoff_sleep(monkeypatch):
 
 async def test_primary_429_then_success_on_retry_stays_on_primary():
     client = _fake_client({PRIMARY_MODEL: [_api_error(429), "ok from primary"], FALLBACK_MODEL: []})
-    text, model = await generate_answer(client, "q?", PASSAGES)
+    text, model = await generate_answer(client, "q?", PASSAGES, "2026-12-01")
     assert (text, model) == ("ok from primary", PRIMARY_MODEL)
     assert client.calls == [PRIMARY_MODEL, PRIMARY_MODEL]
 
@@ -69,7 +69,7 @@ async def test_primary_exhausted_falls_back_to_secondary_model():
     client = _fake_client(
         {PRIMARY_MODEL: [_api_error(503), _api_error(503)], FALLBACK_MODEL: ["ok from fallback"]}
     )
-    text, model = await generate_answer(client, "q?", PASSAGES)
+    text, model = await generate_answer(client, "q?", PASSAGES, "2026-12-01")
     assert (text, model) == ("ok from fallback", FALLBACK_MODEL)
     assert client.calls == [PRIMARY_MODEL, PRIMARY_MODEL, FALLBACK_MODEL]
 
@@ -82,14 +82,14 @@ async def test_both_models_unavailable_raises_for_degradation():
         }
     )
     with pytest.raises(UpstreamUnavailable):
-        await generate_answer(client, "q?", PASSAGES)
+        await generate_answer(client, "q?", PASSAGES, "2026-12-01")
     assert len(client.calls) == 4  # 2 attempts per model, no more
 
 
 async def test_non_retryable_error_is_not_retried_or_failed_over():
     client = _fake_client({PRIMARY_MODEL: [_api_error(404)], FALLBACK_MODEL: ["unused"]})
     with pytest.raises(APIError):
-        await generate_answer(client, "q?", PASSAGES)
+        await generate_answer(client, "q?", PASSAGES, "2026-12-01")
     assert client.calls == [PRIMARY_MODEL]
 
 
@@ -115,7 +115,7 @@ async def test_degraded_response_returns_raw_passages_with_200(chat_client, monk
         chat_api, "generate_answer", AsyncMock(side_effect=UpstreamUnavailable("down"))
     )
     # A unique question skips the answer cache, so the generation path actually runs.
-    question = f"How many people fit in one darshan window? {uuid.uuid4().hex[:8]}"
+    question = f"Who are Ganesha's parents? {uuid.uuid4().hex[:8]}"
     r = await chat_client.post("/api/chat", json={"question": question})
 
     assert r.status_code == 200
@@ -151,7 +151,7 @@ async def test_model_refusal_shows_no_citations_and_is_not_cached(chat_client, m
     """
     from app.cache.redis_client import query_hash
 
-    question = f"Who won the 2018 football world cup? {uuid.uuid4().hex[:8]}"
+    question = f"Who is Ganesha's mother? {uuid.uuid4().hex[:8]}"
     monkeypatch.setattr(
         chat_api,
         "generate_answer",

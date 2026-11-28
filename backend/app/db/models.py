@@ -1,4 +1,4 @@
-"""ORM models for the Street Ganesh shrine platform (SQLAlchemy 2.0 typed style).
+"""ORM models for the Selva Vinayagar Shrine platform (SQLAlchemy 2.0 typed style).
 
 Design notes:
 - ``status`` columns are plain ``String`` rather than native PostgreSQL ENUMs.
@@ -78,9 +78,9 @@ class ShrineEvent(Base):
 
 
 class DarshanSlot(Base):
-    """A timed darshan window with a hard physical street capacity.
+    """A timed darshan window with a fixed capacity.
 
-    Capacity is 6 by default (the street fits 6–7 people per window). Any change
+    Capacity is 6 by default. Any change
     to ``booked_count`` must happen inside a transaction that first locks this row
     with ``.with_for_update()``.
     """

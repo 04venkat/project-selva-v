@@ -29,8 +29,16 @@ class BookingCreate(BaseModel):
     slot_id: int = Field(ge=1)
     devotee_name: str = Field(min_length=1, max_length=120)
     contact_info: str = Field(min_length=3, max_length=255)
-    # The street holds 6 people per window; anything larger can never fit.
+    # Party size is capped at the window's capacity.
     party_size: int = Field(ge=1, le=6)
+
+
+class BookingCancel(BaseModel):
+    """The contact details used at booking. Required to cancel."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    contact_info: str = Field(min_length=3, max_length=255)
 
 
 class BookingOut(BaseModel):

@@ -1,7 +1,7 @@
-# Project Selva — Street Ganesh Shrine Full-Stack System
+# Project Selva — Selva Vinayagar Shrine Full-Stack System
 
 ## Core Context
-- Community web platform for a neighborhood Ganesh shrine with a strict physical street capacity of 6–7 people per darshan window.
+- Community web platform for Selva Vinayagar Shrine, a Hindu temple devoted to Lord Ganesha. Darshan is offered in timed windows; each window has a fixed capacity of 6 people.
 - Built to demonstrate production-grade database concurrency, caching, grounded RAG, LLM resilience, and restrained editorial UI design.
 
 ## Backend Rules (Python 3.12 + FastAPI)
