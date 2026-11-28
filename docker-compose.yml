@@ -1,0 +1,34 @@
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    container_name: selva-db
+    environment:
+      POSTGRES_USER: temple_user
+      POSTGRES_PASSWORD: temple_password
+      POSTGRES_DB: temple_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - selva_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U temple_user -d temple_db"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: selva-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - selva_redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  selva_pgdata:
+  selva_redisdata:
