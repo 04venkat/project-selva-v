@@ -57,8 +57,17 @@ export interface HeritageOut {
   display_order: number
 }
 
+export type ChatRole = 'user' | 'assistant'
+
+/** One earlier message in the conversation. The server accepts at most six. */
+export interface ChatTurn {
+  role: ChatRole
+  content: string // 1-2000
+}
+
 export interface ChatRequest {
   question: string // 3-500
+  history?: ChatTurn[] // at most 6; the server uses the last 4 to resolve references
 }
 
 export interface Citation {

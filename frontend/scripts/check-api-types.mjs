@@ -27,6 +27,7 @@ const SCHEMAS = [
   'ShrineEventOut',
   'HeritageOut',
   'ChatRequest',
+  'ChatTurn',
   'Citation',
   'Passage',
   'ChatResponse',

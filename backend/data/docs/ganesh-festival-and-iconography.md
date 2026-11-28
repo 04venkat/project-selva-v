@@ -4,7 +4,7 @@
 
 ## Vinayaka Chaturthi
 
-Vinayaka Chaturthi falls on the fourth tithi of the waxing moon (Shukla Chaturthi), about three to four days after the new moon. It is the principal festival of Ganesha, celebrated with the installation of images, prayers and the offering of modak. The exact date is set by the panchang each year.
+Vinayaka Chaturthi is observed once a year, in the Bhadrapada month (usually August or September). It falls on the fourth tithi of the waxing moon (Shukla Chaturthi), about three to four days after the new moon. It is the principal festival of Ganesha, celebrated with the installation of images, prayers and the offering of modak. The exact date is set by the panchang each year.
 
 ## Sankashti Chaturthi
 

@@ -16,7 +16,7 @@ Purnima is the full-moon day, the fifteenth tithi of the bright half. Amavasya i
 
 ## Sankashti and Vinayaka Chaturthi
 
-Sankashti Chaturthi is the Chaturthi of the waning moon, observed monthly with a fast that is broken after moonrise. Vinayaka Chaturthi is the Chaturthi of the waxing moon, and its principal celebration in many regions is a festival of several days. The dates in the shrine's calendar are approximate and are derived from the average length of the lunar month.
+Sankashti Chaturthi is the Chaturthi of the waning moon, observed monthly with a fast that is broken after moonrise. Vinayaka Chaturthi is the Chaturthi of the waxing moon in the Bhadrapada month, observed once a year, usually in August or September. Its principal celebration in many regions is a festival of several days. The dates in the shrine's calendar are approximate and are derived from the average length of the lunar month.
 
 ## The Nakshatras
 

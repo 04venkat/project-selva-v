@@ -78,8 +78,19 @@ class HeritageOut(BaseModel):
     display_order: int
 
 
+class ChatTurn(BaseModel):
+    """One earlier message in the visitor's conversation. Sent by the client and
+    treated as untrusted: it may resolve references, but it never supplies facts.
+    """
+
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=2000)
+
+
 class ChatRequest(BaseModel):
     question: str = Field(min_length=3, max_length=500)
+    # Up to six prior messages. Only the last four are used for contextualization.
+    history: list[ChatTurn] = Field(default_factory=list, max_length=6)
 
 
 class Citation(BaseModel):

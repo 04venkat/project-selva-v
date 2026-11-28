@@ -1,5 +1,7 @@
 import type {
   BookingCancel,
+  ChatRequest,
+  ChatTurn,
   BookingCreate,
   BookingOut,
   ChatResponse,
@@ -153,10 +155,11 @@ export const api = {
     return request<HeritageOut[]>('/shrine/heritage')
   },
 
-  chat(question: string): Promise<ChatResponse> {
+  chat(question: string, history: ChatTurn[] = []): Promise<ChatResponse> {
+    const body: ChatRequest = { question, history }
     return request<ChatResponse>('/chat', {
       method: 'POST',
-      body: JSON.stringify({ question }),
+      body: JSON.stringify(body),
     })
   },
 }

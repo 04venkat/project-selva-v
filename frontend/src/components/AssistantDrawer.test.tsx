@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { api, ApiError } from '../api/client'
@@ -88,5 +88,71 @@ describe('AssistantDrawer response states', () => {
   it('offers starter questions before the first turn', () => {
     render(<AssistantDrawer open onClose={() => {}} />)
     expect(screen.getByRole('button', { name: 'Who are Ganesha\u2019s parents?' })).toBeInTheDocument()
+  })
+})
+
+describe('AssistantDrawer conversation memory', () => {
+  async function send(user: ReturnType<typeof userEvent.setup>, text: string) {
+    await user.type(screen.getByLabelText('Your question'), text)
+    await user.click(screen.getByRole('button', { name: 'Ask' }))
+  }
+
+  it('sends only grounded earlier exchanges as history', async () => {
+    const user = userEvent.setup()
+    const spy = vi
+      .spyOn(api, 'chat')
+      .mockResolvedValueOnce(chatBody({ answer: 'Shiva and Parvati are his parents.', mode: 'generated' }))
+      .mockResolvedValueOnce(chatBody({ answer: "I can't find that in the shrine's documents.", mode: 'refused' }))
+      .mockResolvedValueOnce(chatBody({ answer: 'They are Shiva and Parvati, in more detail.', mode: 'generated' }))
+    render(<AssistantDrawer open onClose={() => {}} />)
+
+    await send(user, "Who are Ganesha's parents?")
+    await screen.findByText('Shiva and Parvati are his parents.')
+    await send(user, 'What is the stock price of Apple?')
+    await screen.findByText('Outside the shrine’s documents')
+    await send(user, 'elaborate on that')
+    await screen.findByText('They are Shiva and Parvati, in more detail.')
+
+    expect(spy.mock.calls[0][1]).toEqual([])
+    expect(spy.mock.calls[2][0]).toBe('elaborate on that')
+    expect(spy.mock.calls[2][1]).toEqual([
+      { role: 'user', content: "Who are Ganesha's parents?" },
+      { role: 'assistant', content: 'Shiva and Parvati are his parents.' },
+    ])
+  })
+
+  it('Clear resets the conversation, so the next question carries no history', async () => {
+    const user = userEvent.setup()
+    const spy = vi
+      .spyOn(api, 'chat')
+      .mockResolvedValueOnce(chatBody({ answer: 'First answer.', mode: 'generated' }))
+      .mockResolvedValueOnce(chatBody({ answer: 'Fresh answer.', mode: 'generated' }))
+    render(<AssistantDrawer open onClose={() => {}} />)
+
+    await send(user, 'Who are Ganesha’s parents?')
+    await screen.findByText('First answer.')
+    await user.click(screen.getByRole('button', { name: 'Clear conversation' }))
+    expect(screen.queryByText('First answer.')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Who are Ganesha’s parents?' })).toBeInTheDocument()
+
+    await send(user, 'What is Sankashti?')
+    await screen.findByText('Fresh answer.')
+    expect(spy.mock.calls[1][1]).toEqual([])
+  })
+
+  it('discards a response that arrives after Clear', async () => {
+    const user = userEvent.setup()
+    let resolve!: (value: ReturnType<typeof chatBody>) => void
+    vi.spyOn(api, 'chat').mockImplementationOnce(
+      () => new Promise((r) => (resolve = r)),
+    )
+    render(<AssistantDrawer open onClose={() => {}} />)
+
+    await send(user, 'Who are Ganesha’s parents?')
+    await user.click(screen.getByRole('button', { name: 'Clear conversation' }))
+    resolve(chatBody({ answer: 'Stale answer from the old conversation.', mode: 'generated' }))
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Who are Ganesha’s parents?' })).toBeInTheDocument())
+    expect(screen.queryByText('Stale answer from the old conversation.')).not.toBeInTheDocument()
   })
 })

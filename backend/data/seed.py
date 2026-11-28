@@ -90,14 +90,18 @@ def build_events(start: date, end: date) -> list[EventSpec]:
         # the date first would round the moon's date and push the result a day late.
         return (moon + timedelta(days=CHATURTHI_OFFSET_DAYS)).astimezone(LOCAL_TZ).date()
 
+    # Vinayaka Chaturthi is a yearly festival in the Bhadrapada month (usually August or
+    # September). Other waxing-moon chaturthis are not festivals, so they are not listed.
+    # Only dates in this window are kept.
     for nm in new_moons:
         d = chaturthi_date(nm)
-        if start <= d <= end:
+        in_bhadrapada = (d.month, d.day) >= (8, 15) and (d.month, d.day) <= (9, 30)
+        if start <= d <= end and in_bhadrapada:
             specs[d] = EventSpec(
                 d,
                 "Vinayaka Chaturthi (approx.)",
-                "Shukla Chaturthi",
-                "Waxing-moon chaturthi, dedicated to Vinayaka. Date approximate: confirm with the local panchang.",
+                "Shukla Chaturthi, Bhadrapada",
+                "The yearly Vinayaka Chaturthi festival, celebrated in the Bhadrapada month. Date approximate: confirm with the local panchang.",
                 REGULAR_WINDOWS,
             )
 

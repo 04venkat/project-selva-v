@@ -1,6 +1,7 @@
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { api, ApiError } from '../api/client'
 import type { ChatResponse, Citation, Passage } from '../api/types'
+import { buildHistory, type Turn } from '../lib/conversation'
 import { Drawer } from './Drawer'
 
 const MIN_QUESTION = 3
@@ -12,11 +13,6 @@ const STARTERS = [
   'What is Sankashti Chaturthi?',
   'Which prayers are chanted to Ganesha?',
 ]
-
-type Turn =
-  | { id: number; role: 'user'; text: string }
-  | { id: number; role: 'assistant'; response: ChatResponse }
-  | { id: number; role: 'error'; error: ApiError }
 
 /** Pills are de-duplicated by source and section. Inline [n] markers do not index this list. */
 function uniqueCitations(citations: Citation[]): Citation[] {
@@ -108,14 +104,23 @@ interface AssistantDrawerProps {
   onClose: () => void
 }
 
+/**
+ * The conversation lives in this component, which stays mounted between opening and
+ * closing the drawer. So history survives a close and reopen, and only "Clear" resets it.
+ */
 export function AssistantDrawer({ open, onClose }: AssistantDrawerProps) {
   const [turns, setTurns] = useState<Turn[]>([])
   const [draft, setDraft] = useState('')
   const [pending, setPending] = useState(false)
   const [nextId, setNextId] = useState(1)
   const [validation, setValidation] = useState<string | null>(null)
+  // Bumped by Clear. A response that arrives for an older conversation is discarded.
+  const conversation = useRef(0)
+  // A ref, not state, so two clicks in the same tick cannot both send a request.
+  const inFlight = useRef(false)
 
   async function ask(raw: string) {
+    if (inFlight.current) return
     const question = raw.trim()
     if (question.length < MIN_QUESTION) {
       setValidation(`Please ask a question of at least ${MIN_QUESTION} characters.`)
@@ -127,29 +132,58 @@ export function AssistantDrawer({ open, onClose }: AssistantDrawerProps) {
     }
     setValidation(null)
     setDraft('')
+    const history = buildHistory(turns)
+    const forConversation = conversation.current
     const userId = nextId
     setNextId(nextId + 2)
     setTurns((t) => [...t, { id: userId, role: 'user', text: question }])
+    inFlight.current = true
     setPending(true)
     try {
-      const response = await api.chat(question)
+      const response = await api.chat(question, history)
+      if (forConversation !== conversation.current) return
       setTurns((t) => [...t, { id: userId + 1, role: 'assistant', response }])
     } catch (err) {
+      if (forConversation !== conversation.current) return
       const error = err instanceof ApiError ? err : new ApiError('other', 'Something went wrong.')
       setTurns((t) => [...t, { id: userId + 1, role: 'error', error }])
     } finally {
-      setPending(false)
+      if (forConversation === conversation.current) {
+        inFlight.current = false
+        setPending(false)
+      }
     }
+  }
+
+  function clearConversation() {
+    conversation.current += 1
+    inFlight.current = false
+    setTurns([])
+    setDraft('')
+    setValidation(null)
+    setPending(false)
   }
 
   function onSubmit(e: FormEvent) {
     e.preventDefault()
-    if (!pending) void ask(draft)
+    void ask(draft)
   }
 
   return (
     <Drawer open={open} onClose={onClose} title="Ask the shrine" panelClassName="max-w-lg">
       <div className="flex h-full flex-col">
+        {turns.length > 0 ? (
+          <div className="flex justify-end border-b border-brass px-6 py-2">
+            <button
+              type="button"
+              onClick={clearConversation}
+              className="min-h-11 text-sm text-kumkum underline-offset-4 hover:underline"
+            >
+              Clear conversation
+            </button>
+          </div>
+        ) : null}
+
         <div className="flex-1 space-y-6 p-6" aria-live="polite">
           {turns.length === 0 ? (
             <div className="space-y-4">
@@ -161,8 +195,9 @@ export function AssistantDrawer({ open, onClose }: AssistantDrawerProps) {
                   <li key={q}>
                     <button
                       type="button"
+                      disabled={pending}
                       onClick={() => void ask(q)}
-                      className="min-h-11 w-full rounded-md border border-brass px-4 py-2 text-left text-sm hover:bg-parchment"
+                      className="min-h-11 w-full rounded-md border border-brass px-4 py-2 text-left text-sm hover:bg-parchment disabled:opacity-60"
                     >
                       {q}
                     </button>
@@ -207,7 +242,7 @@ export function AssistantDrawer({ open, onClose }: AssistantDrawerProps) {
             onChange={(e) => setDraft(e.target.value)}
             maxLength={MAX_QUESTION}
             rows={2}
-            placeholder="Ask about etiquette, festivals, or the shrine"
+            placeholder="Ask a follow-up, or ask about Ganesha, the festivals or the shrine"
             className="w-full resize-none rounded-md border border-brass bg-canvas p-3 text-sm focus:border-kumkum focus:outline-none"
             aria-invalid={validation ? true : undefined}
             aria-describedby={validation ? 'assistant-validation' : undefined}

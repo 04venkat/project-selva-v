@@ -16,6 +16,8 @@ keep serving raw excerpts after the model recovered.
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import json
 from datetime import datetime
 from typing import Annotated
 from zoneinfo import ZoneInfo
@@ -29,12 +31,13 @@ from app.cache.redis_client import (
     CACHE_TTL_S,
     cache_get_json,
     cache_set_json,
+    normalize_query,
     query_hash,
     sliding_window_allow,
 )
 from app.db.session import get_db
 from app.deps import get_genai, get_redis
-from app.rag.llm import generate_answer
+from app.rag.llm import generate_answer, standalone_query
 from app.rag.retriever import RAG_MAX_DISTANCE, RetrievedChunk, embed_query_cached, search
 from app.schemas import ChatRequest, ChatResponse, Citation, Passage
 
@@ -85,6 +88,24 @@ def _citations(chunks: list[RetrievedChunk]) -> list[Citation]:
     return out
 
 
+def _cache_key(question: str, history: list, today: str) -> str:
+    """Standalone and contextual requests never share a key.
+
+    A contextual answer depends on the conversation that produced it, so the key
+    covers the history as well as the question. Keying on the standalone query
+    would let two different conversations share one answer, and that answer would
+    repeat one conversation's history inside the other.
+    """
+    if not history:
+        return f"rag:answer:{query_hash(question)}:{today}"
+    payload = {
+        "history": [{"role": t.role, "content": t.content} for t in history],
+        "question": normalize_query(question),
+    }
+    digest = hashlib.sha256(json.dumps(payload, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
+    return f"rag:answer:ctx:{digest}:{today}"
+
+
 @router.post(
     "/chat",
     response_model=ChatResponse,
@@ -96,18 +117,25 @@ async def chat(
     redis: Annotated[Redis, Depends(get_redis)],
     client: Annotated[genai.Client, Depends(get_genai)],
 ) -> ChatResponse:
+    """Order: cache check, condense (only with history), embed, refusal gate, generate, cache.
+
+    The refusal gate runs on the standalone query, so an off-topic follow-up is
+    refused even when the conversation was on-topic. Condensing happens after the
+    cache check, so a repeat question costs no model call.
+    """
     today = datetime.now(ZoneInfo("Asia/Kolkata")).date().isoformat()
-    # Hashed so keys stay short. The date is part of the key so an answer about "the
-    # next full moon" is not replayed after the day has changed.
-    cache_key = f"rag:answer:{query_hash(payload.question)}:{today}"
+    history = payload.history[-4:]
+    cache_key = _cache_key(payload.question, history, today)
     cached = await cache_get_json(redis, cache_key)
     if cached is not None:
         return ChatResponse(**cached, mode="cached")
 
+    query = await standalone_query(client, history, payload.question)
+
     # Failing here means no vector exists, so the raw-passage fallback can't run.
     # That is a 503, not a degraded answer. See the README for this gap.
     try:
-        vector = await embed_query_cached(redis, client, payload.question)
+        vector = await embed_query_cached(redis, client, query)
     except Exception as exc:
         raise HTTPException(503, "The assistant is temporarily unavailable. Please try again shortly.") from exc
 
@@ -128,7 +156,7 @@ async def chat(
 
     try:
         answer, model_used = await asyncio.wait_for(
-            generate_answer(client, payload.question, passages, today),
+            generate_answer(client, payload.question, passages, today, history),
             timeout=GENERATION_BUDGET_S,
         )
     except Exception:
