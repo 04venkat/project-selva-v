@@ -1,3 +1,14 @@
+# Full stack: PostgreSQL + pgvector, Redis, the FastAPI API, and the web frontend.
+#
+#   docker compose up -d --build        # build images and start everything
+#   docker compose run --rm api python -m data.seed          # seed calendar, slots, heritage
+#   docker compose run --rm api python -m app.rag.ingest     # ingest the RAG documents
+#   open http://localhost:5173          # frontend (origin the API's CORS allows)
+#
+# The API reads GEMINI_API_KEY from backend/.env. Its DATABASE_URL and REDIS_URL below
+# override the localhost values in that file, because inside the network the services
+# are named db and redis.
+
 services:
   db:
     image: pgvector/pgvector:pg16
@@ -15,6 +26,7 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+    restart: unless-stopped
 
   redis:
     image: redis:7-alpine
@@ -28,6 +40,43 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+    restart: unless-stopped
+
+  api:
+    build:
+      context: ./backend
+    image: selva-api:local
+    container_name: selva-api
+    env_file:
+      - ./backend/.env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://temple_user:temple_password@db:5432/temple_db
+      REDIS_URL: redis://redis:6379/0
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    # Apply migrations before serving. `upgrade head` is a no-op when the schema is current.
+    command: ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000"]
+    ports:
+      - "8000:8000"
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        # Compiled into the bundle: the browser calls the API on the host port.
+        VITE_API_BASE: http://localhost:8000/api
+    image: selva-web:local
+    container_name: selva-web
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "5173:8080"
+    restart: unless-stopped
 
 volumes:
   selva_pgdata:

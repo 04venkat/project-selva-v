@@ -1,0 +1,10 @@
+# Keep secrets, local environments and caches out of the build context.
+.env
+.env.*
+.venv/
+**/__pycache__/
+**/*.pyc
+.pytest_cache/
+.ruff_cache/
+tests/
+*.log
