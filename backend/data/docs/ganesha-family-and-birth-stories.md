@@ -1,7 +1,5 @@
 # Ganesha's Family and Birth Stories
 
-> Starter notes on general Hindu tradition. Stories are told differently across regions, sects and texts. The shrine committee and a qualified teacher should confirm the wording before publication.
-
 ## Ganesha's Parents: Shiva and Parvati
 
 Ganesha, also called Vinayaka and Ganapati, is the son of Lord Shiva and Goddess Parvati. Parvati is also known as Uma and Gauri, and she is honoured as the mother of Ganesha in nearly every telling. Shiva and Parvati together are the parents of the family that includes Ganesha and his brother Kartikeya.

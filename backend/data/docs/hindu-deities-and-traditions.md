@@ -1,7 +1,5 @@
 # Hindu Deities and Traditions
 
-> Starter overview for a general audience. Hinduism is very diverse, and the wording should be reviewed by the shrine committee and a qualified teacher before publication.
-
 ## The Trimurti: Brahma, Vishnu and Shiva
 
 Many Hindus recognise the Trimurti, the three aspects of the divine that work together in the cycle of existence. Brahma is the creator. Vishnu is the preserver, who sustains the world and comes down in avatars such as Rama and Krishna to restore dharma. Shiva is the transformer, who dissolves the world so that it can be renewed. Not every tradition gives the Trimurti equal weight, and many devotees worship one deity as the supreme form of the divine.

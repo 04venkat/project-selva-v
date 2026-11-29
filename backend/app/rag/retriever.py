@@ -23,10 +23,11 @@ from app.rag.llm import embed_texts
 
 TOP_K = 4
 # Top-1 cosine distance above this means off-topic: refuse without calling the LLM.
-# Calibrated on the 48-chunk corpus (gemini-embedding-001, 768-d, RETRIEVAL_QUERY):
-#   in-scope questions    0.17 - 0.37 (the worst was "When is the next full moon?", 0.369)
-#   out-of-scope          0.46 - 0.51 (closest was the tax question, 0.460)
-# 0.42 sits in the gap between the two groups.
+# Calibrated on the 57-chunk corpus (gemini-embedding-001, 768-d, RETRIEVAL_QUERY):
+#   in-scope questions    0.19 - 0.34 (worst: "When is the next full moon?", 0.342;
+#                         "Who is Kubera?", 0.323)
+#   out-of-scope          0.45 - 0.51 (closest: the general election question, 0.448)
+# 0.42 sits in the gap between the two groups. Re-measure after corpus changes.
 RAG_MAX_DISTANCE = 0.42
 QUERY_EMBEDDING_TTL_S = 86400
 

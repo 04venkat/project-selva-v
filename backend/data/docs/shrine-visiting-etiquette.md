@@ -1,7 +1,5 @@
 # Visiting Etiquette at Selva Vinayagar Shrine
 
-> Starter text. The shrine committee should confirm each point before publication.
-
 ## Booking a Darshan Window
 
 Darshan is offered in timed windows of fifteen minutes. Book your window in advance and keep your booking code. You can look up or cancel your booking with that code and the contact details you gave when booking. Cancel a booking you will not use, so that the time can be offered to someone else.

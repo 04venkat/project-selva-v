@@ -51,12 +51,19 @@ class Chunk:
 
 
 def _split_sections(markdown: str) -> list[tuple[str | None, str]]:
-    """Return ``(heading, body)`` pairs. Text before the first heading gets ``None``."""
+    """Return ``(heading, body)`` pairs. Text before the first heading gets ``None``.
+
+    Blockquote lines (``> ...``) are dropped. In these documents they are reviewer
+    notes, such as "the shrine committee should confirm this" or placeholders. If
+    embedded, they would surface in visitor answers.
+    """
     sections: list[tuple[str | None, list[str]]] = [(None, [])]
     for line in markdown.splitlines():
         m = _HEADING.match(line)
         if m:
             sections.append((m.group(2).strip(), []))
+        elif line.lstrip().startswith(">"):
+            continue
         else:
             sections[-1][1].append(line)
     return [(h, "\n".join(body).strip()) for h, body in sections if "\n".join(body).strip()]
@@ -106,7 +113,7 @@ def calendar_chunks(events: list[ShrineEvent]) -> list[Chunk]:
         year, month = (int(p) for p in month_key.split("-"))
         label = date(year, month, 1).strftime("%B %Y")
         lines = [
-            f"Sacred calendar for {label}. Lunar dates are approximate; confirm with the local panchang.",
+            f"Sacred calendar for {label}.",
         ]
         for e in sorted(by_month[month_key], key=lambda x: x.event_date):
             booking = "Booking required." if e.requires_slot_booking else "Walk-in, no booking needed."
@@ -127,9 +134,7 @@ def calendar_chunks(events: list[ShrineEvent]) -> list[Chunk]:
                 source_doc="Sacred Calendar",
                 section_title="Moon Phases: Full Moon and New Moon Dates",
                 content=(
-                    "Moon phases in the shrine's calendar. These are approximate dates for the "
-                    "Purnima (full moon) and Amavasya (new moon) days, based on the average lunar month; "
-                    "confirm with the local panchang. The exact time of the moon's phase is not recorded.\n"
+                    "Moon phases in the shrine's calendar: the full moon (Purnima) and new moon (Amavasya) days.\n"
                     f"Full moon (Purnima) dates: {'; '.join(full) or 'none listed'}.\n"
                     f"New moon (Amavasya) dates: {'; '.join(new) or 'none listed'}."
                 ),

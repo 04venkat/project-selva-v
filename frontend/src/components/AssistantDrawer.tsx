@@ -1,6 +1,6 @@
 import { useRef, useState, type FormEvent } from 'react'
 import { api, ApiError } from '../api/client'
-import type { ChatResponse, Citation, Passage } from '../api/types'
+import type { ChatResponse, Passage } from '../api/types'
 import { buildHistory, type Turn } from '../lib/conversation'
 import { Drawer } from './Drawer'
 
@@ -10,36 +10,28 @@ const MAX_QUESTION = 500
 const STARTERS = [
   'Who are Ganesha\u2019s parents?',
   'When is the next full moon?',
-  'What is Sankashti Chaturthi?',
+  'What is Sankatahara Chaturthi?',
   'Which prayers are chanted to Ganesha?',
 ]
 
-/** Pills are de-duplicated by source and section. Inline [n] markers do not index this list. */
-function uniqueCitations(citations: Citation[]): Citation[] {
-  const seen = new Set<string>()
-  return citations.filter((c) => {
-    const key = `${c.source_doc}\u0000${c.section_title ?? ''}`
-    if (seen.has(key)) return false
-    seen.add(key)
-    return true
-  })
+/**
+ * Reference numbers are not shown to visitors. The backend strips them too, but a
+ * display-side strip keeps the text clean for any answer that slips through.
+ */
+const CITATION_MARKER = /\s*\[\d+(?:\s*,\s*\d+)*\]/g
+
+function stripDisplayMarkers(text: string): string {
+  return text.replace(CITATION_MARKER, '').trim()
 }
 
-function SourcePill({ citation }: { citation: Citation }) {
-  return (
-    <span className="inline-flex max-w-full items-center rounded-full border border-brass bg-parchment px-3 py-1 text-xs text-ink-2">
-      <span className="truncate">
-        {citation.source_doc}
-        {citation.section_title ? <span className="text-ink-2/80"> · {citation.section_title}</span> : null}
-      </span>
-    </span>
-  )
-}
-
+/** Degraded mode only: the raw passage is shown with its source as a plain label. */
 function PassageCard({ passage }: { passage: Passage }) {
   return (
     <li className="rounded-md border border-brass bg-parchment p-4">
-      <SourcePill citation={passage} />
+      <p className="text-xs uppercase tracking-[0.14em] text-ink-2">
+        {passage.source_doc}
+        {passage.section_title ? <span className="normal-case tracking-normal"> · {passage.section_title}</span> : null}
+      </p>
       <p className="mt-3 whitespace-pre-line text-sm leading-relaxed text-ink">{passage.content}</p>
     </li>
   )
@@ -47,18 +39,13 @@ function PassageCard({ passage }: { passage: Passage }) {
 
 function AssistantAnswer({ response }: { response: ChatResponse }) {
   if (response.mode === 'refused') {
-    return (
-      <div className="rounded-md border border-dashed border-brass p-4">
-        <p className="text-xs uppercase tracking-[0.14em] text-ink-2">Outside the shrine&rsquo;s documents</p>
-        <p className="mt-2 leading-relaxed">{response.answer}</p>
-      </div>
-    )
+    return <p className="whitespace-pre-line leading-relaxed">{response.answer}</p>
   }
 
   if (response.mode === 'degraded') {
     return (
       <div className="space-y-3">
-        <p className="rounded-md bg-parchment p-3 text-sm text-ink-2">{response.answer}</p>
+        <p className="rounded-md bg-parchment p-3 text-sm text-ink-2">{stripDisplayMarkers(response.answer)}</p>
         {response.passages && response.passages.length > 0 ? (
           <ul className="space-y-3">
             {response.passages.map((p, i) => (
@@ -70,20 +57,9 @@ function AssistantAnswer({ response }: { response: ChatResponse }) {
     )
   }
 
-  // generated | cached: a grounded answer with source pills beneath it.
-  const sources = uniqueCitations(response.citations)
-  return (
-    <div className="space-y-3">
-      <p className="whitespace-pre-line leading-relaxed">{response.answer}</p>
-      {sources.length > 0 ? (
-        <div className="flex flex-wrap gap-2" aria-label="Sources">
-          {sources.map((c) => (
-            <SourcePill key={`${c.source_doc}-${c.section_title ?? ''}`} citation={c} />
-          ))}
-        </div>
-      ) : null}
-    </div>
-  )
+  // generated | cached: the answer text alone. Citations are in the API response,
+  // but they are not shown under the answer.
+  return <p className="whitespace-pre-line leading-relaxed">{stripDisplayMarkers(response.answer)}</p>
 }
 
 function errorMessage(error: ApiError): string {
@@ -187,9 +163,6 @@ export function AssistantDrawer({ open, onClose }: AssistantDrawerProps) {
         <div className="flex-1 space-y-6 p-6" aria-live="polite">
           {turns.length === 0 ? (
             <div className="space-y-4">
-              <p className="text-ink-2">
-                Answers come only from the shrine&rsquo;s own documents, which cover Hindu tradition, Ganesha, and the shrine. Each answer shows where it came from.
-              </p>
               <ul className="space-y-2">
                 {STARTERS.map((q) => (
                   <li key={q}>

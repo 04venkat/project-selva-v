@@ -34,9 +34,12 @@ export function HeritagePage() {
 
       {founder ? (
         <section aria-labelledby="founder-word" className="animate-mask-wipe mx-auto max-w-2xl space-y-6 border-t border-brass pt-12">
-          <h2 id="founder-word" className="text-xs uppercase tracking-[0.16em] text-ink-2">
-            {founder.title}
-          </h2>
+          <div>
+            <h2 id="founder-word" className="text-xs uppercase tracking-[0.16em] text-ink-2">
+              {founder.title}
+            </h2>
+            {founder.subtitle ? <p className="mt-2 font-display text-3xl">{founder.subtitle}</p> : null}
+          </div>
           <Prose markdown={founder.body_markdown} className="[&_blockquote]:text-3xl" />
           {founder.body_markdown.includes('PLACEHOLDER') ? (
             <p className="flex items-center gap-3 text-sm text-ink-2">

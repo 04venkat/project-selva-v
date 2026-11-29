@@ -12,10 +12,13 @@ async function ask(question: string) {
   await user.click(screen.getByRole('button', { name: 'Ask' }))
 }
 
+const REFUSAL_TEXT =
+  "I'm only able to help with questions about Selva Vinayagar Shrine, Lord Ganesha, darshan timings, and festival observances. For anything else, feel free to check with the shrine volunteers when you visit."
+
 afterEach(() => vi.restoreAllMocks())
 
 describe('AssistantDrawer response states', () => {
-  it('grounded: shows the answer and de-duplicated source pills', async () => {
+  it('grounded: shows the answer with no source pills and no reference numbers', async () => {
     vi.spyOn(api, 'chat').mockResolvedValue(
       chatBody({
         answer: 'Visitors can see the shrine in fifteen-minute windows [1].',
@@ -23,24 +26,24 @@ describe('AssistantDrawer response states', () => {
         model_used: 'gemini-3.5-flash-lite',
         citations: [
           { source_doc: 'Visiting Etiquette at Selva Vinayagar Shrine', section_title: 'Darshan Windows' },
-          { source_doc: 'Visiting Etiquette at Selva Vinayagar Shrine', section_title: 'Darshan Windows' },
           { source_doc: 'Founder', section_title: null },
         ],
       }),
     )
     await ask('How many people fit in one darshan window?')
-    expect(await screen.findByText(/fifteen-minute windows/)).toBeInTheDocument()
-    const sources = screen.getByLabelText('Sources')
-    expect(sources.children).toHaveLength(2)
-    expect(sources).toHaveTextContent('Visiting Etiquette at Selva Vinayagar Shrine · Darshan Windows')
+    const answer = await screen.findByText(/fifteen-minute windows/)
+    expect(answer).toHaveTextContent(/^Visitors can see the shrine in fifteen-minute windows\.$/)
+    expect(screen.queryByLabelText('Sources')).not.toBeInTheDocument()
+    expect(screen.queryByText('Visiting Etiquette at Selva Vinayagar Shrine')).not.toBeInTheDocument()
   })
 
   it('refused: shows the boundary message and no source pills', async () => {
     vi.spyOn(api, 'chat').mockResolvedValue(
-      chatBody({ answer: "I can't find that in the shrine's documents, so I won't guess.", mode: 'refused' }),
+      chatBody({ answer: REFUSAL_TEXT, mode: 'refused' }),
     )
     await ask('What is the stock price of Apple today?')
-    expect(await screen.findByText('Outside the shrine’s documents')).toBeInTheDocument()
+    expect(await screen.findByText(REFUSAL_TEXT)).toBeInTheDocument()
+    expect(screen.queryByText(/outside the shrine/i)).not.toBeInTheDocument()
     expect(screen.queryByLabelText('Sources')).not.toBeInTheDocument()
   })
 
@@ -68,7 +71,7 @@ describe('AssistantDrawer response states', () => {
 
   it('rate limited: tells the visitor how long to wait', async () => {
     vi.spyOn(api, 'chat').mockRejectedValue(new ApiError('rate_limited', 'Too many', 429, { retryAfter: 42 }))
-    await ask('When is Sankashti Chaturthi observed?')
+    await ask('When is Sankatahara Chaturthi observed?')
     expect(await screen.findByRole('alert')).toHaveTextContent('try again in 42 seconds')
   })
 
@@ -102,14 +105,14 @@ describe('AssistantDrawer conversation memory', () => {
     const spy = vi
       .spyOn(api, 'chat')
       .mockResolvedValueOnce(chatBody({ answer: 'Shiva and Parvati are his parents.', mode: 'generated' }))
-      .mockResolvedValueOnce(chatBody({ answer: "I can't find that in the shrine's documents.", mode: 'refused' }))
+      .mockResolvedValueOnce(chatBody({ answer: REFUSAL_TEXT, mode: 'refused' }))
       .mockResolvedValueOnce(chatBody({ answer: 'They are Shiva and Parvati, in more detail.', mode: 'generated' }))
     render(<AssistantDrawer open onClose={() => {}} />)
 
     await send(user, "Who are Ganesha's parents?")
     await screen.findByText('Shiva and Parvati are his parents.')
     await send(user, 'What is the stock price of Apple?')
-    await screen.findByText('Outside the shrine’s documents')
+    await screen.findByText(REFUSAL_TEXT)
     await send(user, 'elaborate on that')
     await screen.findByText('They are Shiva and Parvati, in more detail.')
 
@@ -135,7 +138,7 @@ describe('AssistantDrawer conversation memory', () => {
     expect(screen.queryByText('First answer.')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Who are Ganesha’s parents?' })).toBeInTheDocument()
 
-    await send(user, 'What is Sankashti?')
+    await send(user, 'What is Sankatahara?')
     await screen.findByText('Fresh answer.')
     expect(spy.mock.calls[1][1]).toEqual([])
   })

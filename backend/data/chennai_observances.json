@@ -1,0 +1,128 @@
+{
+  "source": "Computed locally with ephem (Chennai observer 13.0827N 80.2707E), not an external panchang.",
+  "method": "Sankatahara: Krishna Chaturthi (tithi 19) in the day's sunrise-to-sunrise window; the day where it holds at moonrise is preferred. Purnima/Amavasya: tithi 15/30 in the window, preferring the day where it holds at sunrise.",
+  "location": "Chennai, Tamil Nadu",
+  "generated_for": "2026-11-01 to 2027-03-31",
+  "observances": [
+    {
+      "date": "2026-11-09",
+      "kind": "amavasya",
+      "title": "Amavasya",
+      "tithi": "Amavasya",
+      "moment": "sunrise",
+      "moment_ist": "06:01"
+    },
+    {
+      "date": "2026-11-24",
+      "kind": "purnima",
+      "title": "Purnima",
+      "tithi": "Purnima",
+      "moment": "sunrise",
+      "moment_ist": "06:08"
+    },
+    {
+      "date": "2026-11-27",
+      "kind": "sankatahara",
+      "title": "Sankatahara Chaturthi",
+      "tithi": "Krishna Chaturthi",
+      "moment": "moonrise",
+      "moment_ist": "20:32"
+    },
+    {
+      "date": "2026-12-08",
+      "kind": "amavasya",
+      "title": "Amavasya",
+      "tithi": "Amavasya",
+      "moment": "sunrise",
+      "moment_ist": "06:15"
+    },
+    {
+      "date": "2026-12-24",
+      "kind": "purnima",
+      "title": "Purnima",
+      "tithi": "Purnima",
+      "moment": "sunrise",
+      "moment_ist": "06:24"
+    },
+    {
+      "date": "2026-12-26",
+      "kind": "sankatahara",
+      "title": "Sankatahara Chaturthi",
+      "tithi": "Krishna Chaturthi",
+      "moment": "moonrise",
+      "moment_ist": "20:22"
+    },
+    {
+      "date": "2027-01-07",
+      "kind": "amavasya",
+      "title": "Amavasya",
+      "tithi": "Amavasya",
+      "moment": "sunrise",
+      "moment_ist": "06:29"
+    },
+    {
+      "date": "2027-01-22",
+      "kind": "purnima",
+      "title": "Purnima",
+      "tithi": "Purnima",
+      "moment": "sunrise",
+      "moment_ist": "06:32"
+    },
+    {
+      "date": "2027-01-25",
+      "kind": "sankatahara",
+      "title": "Sankatahara Chaturthi",
+      "tithi": "Krishna Chaturthi",
+      "moment": "moonrise",
+      "moment_ist": "20:59"
+    },
+    {
+      "date": "2027-02-06",
+      "kind": "amavasya",
+      "title": "Amavasya",
+      "tithi": "Amavasya",
+      "moment": "sunrise",
+      "moment_ist": "06:30"
+    },
+    {
+      "date": "2027-02-20",
+      "kind": "purnima",
+      "title": "Purnima",
+      "tithi": "Purnima",
+      "moment": "within day",
+      "moment_ist": "06:26"
+    },
+    {
+      "date": "2027-02-24",
+      "kind": "sankatahara",
+      "title": "Sankatahara Chaturthi",
+      "tithi": "Krishna Chaturthi",
+      "moment": "sunrise (tithi absent at moonrise)",
+      "moment_ist": "06:24"
+    },
+    {
+      "date": "2027-03-08",
+      "kind": "amavasya",
+      "title": "Amavasya",
+      "tithi": "Amavasya",
+      "moment": "sunrise",
+      "moment_ist": "06:17"
+    },
+    {
+      "date": "2027-03-22",
+      "kind": "purnima",
+      "title": "Purnima",
+      "tithi": "Purnima",
+      "moment": "sunrise",
+      "moment_ist": "06:08"
+    },
+    {
+      "date": "2027-03-25",
+      "kind": "sankatahara",
+      "title": "Sankatahara Chaturthi",
+      "tithi": "Krishna Chaturthi",
+      "moment": "moonrise",
+      "moment_ist": "20:58"
+    }
+  ]
+}

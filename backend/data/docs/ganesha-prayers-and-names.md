@@ -1,7 +1,5 @@
 # Ganesha's Prayers, Mantras and Names
 
-> Starter notes. Mantras are often taught orally, so spelling and pronunciation vary by lineage. Confirm the forms used at the shrine with the priests.
-
 ## The Bija Mantra: Om Gam Ganapataye Namaha
 
 "Om Gam Ganapataye Namaha" is one of the most widely used mantras for Ganesha. "Gam" is his seed syllable, the bija mantra, and the phrase means, in effect, "salutations to the lord of the ganas." It is often chanted before starting a new undertaking, a journey or a study.

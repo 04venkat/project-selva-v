@@ -122,9 +122,6 @@ export function CalendarPage() {
         </ol>
       ) : null}
 
-      <p className="text-xs text-ink-2">
-        Lunar dates are approximate. Confirm them against the local panchang.
-      </p>
     </div>
   )
 }

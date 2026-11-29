@@ -1,7 +1,5 @@
 # The Hindu Lunar Calendar: Basics
 
-> Starter notes. The panchang is the authoritative source for dates and times, and it differs by region. Confirm dates with the local panchang.
-
 ## The Lunar Month and Its Two Halves
 
 A lunar month is divided into two halves, called pakshas. The bright half, from the new moon to the full moon, is the Shukla paksha, the waxing fortnight. The dark half, from the full moon to the new moon, is the Krishna paksha, the waning fortnight. Each paksha has fifteen tithis, which are lunar days.
@@ -14,9 +12,9 @@ A tithi is measured by the angle between the Moon and the Sun, which increases b
 
 Purnima is the full-moon day, the fifteenth tithi of the bright half. Amavasya is the new-moon day, the fifteenth tithi of the dark half. Both are widely observed with prayer, fasting, charity and family rites. Many communities keep a day of observance on each, and visitors are welcome at the shrine on these days.
 
-## Sankashti and Vinayaka Chaturthi
+## Sankatahara (Sankashti) and Vinayaka Chaturthi
 
-Sankashti Chaturthi is the Chaturthi of the waning moon, observed monthly with a fast that is broken after moonrise. Vinayaka Chaturthi is the Chaturthi of the waxing moon in the Bhadrapada month, observed once a year, usually in August or September. Its principal celebration in many regions is a festival of several days. The dates in the shrine's calendar are approximate and are derived from the average length of the lunar month.
+Sankatahara Chaturthi, also called Sankashti Chaturthi, is the Chaturthi of the waning moon, observed monthly with a fast that is broken after moonrise. Vinayaka Chaturthi is the Chaturthi of the waxing moon in the Bhadrapada month, observed once a year, usually in August or September. Its principal celebration in many regions is a festival of several days. 
 
 ## The Nakshatras
 
@@ -24,4 +22,4 @@ The Moon passes through twenty-seven nakshatras, or lunar mansions, in about a m
 
 ## What the Shrine's Calendar Shows
 
-The shrine's calendar lists the approximate dates of the new and full moons, and of the Chaturthi observances, as average-based estimates. It does not list exact lunar positions, rashis, nakshatras or planetary positions. For those, consult the local panchang or a qualified astrologer.
+The shrine's calendar lists Purnima, Amavasya and Sankatahara Chaturthi dates for Chennai. It does not list exact lunar positions, rashis, nakshatras or planetary positions. For those, consult the local panchang or a qualified astrologer.

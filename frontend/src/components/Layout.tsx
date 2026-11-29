@@ -54,8 +54,16 @@ export function Layout() {
       </main>
 
       <footer className="border-t border-brass">
-        <div className="mx-auto max-w-6xl px-6 py-8 text-sm text-ink-2">
-          Selva Vinayagar Shrine.
+        <div className="mx-auto flex max-w-6xl flex-col gap-3 px-6 py-8 text-sm text-ink-2 md:flex-row md:justify-between">
+          <div>
+            <p className="font-display text-lg text-ink">Selva Vinayagar Shrine</p>
+            <p>Established 8 February 1992</p>
+          </div>
+          <address className="not-italic leading-relaxed">
+            Vada Agaram Street, 146 Nelson Manickam Road
+            <br />
+            Chennai 600027
+          </address>
         </div>
       </footer>
 

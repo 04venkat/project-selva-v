@@ -1,12 +1,11 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { api, ApiError } from '../api/client'
 import type { ShrineEventOut, SlotOut } from '../api/types'
 import { AARATI_TIMINGS, SANCTUM_HOURS_NOTE, type AaratiTiming } from '../content/shrine'
 import { BookingDrawer } from '../components/BookingDrawer'
-import { addDays, formatClock, formatDayLabel, formatLongDate, isWindowPast, monthOf, shiftMonth, shrineNow, type ShrineNow } from '../lib/time'
-
-const PICKER_DAYS = 14
-const CAPACITY = 6
+import { DateGrid } from '../components/DateGrid'
+import { firstBookableDay, monthCells } from '../lib/calendarGrid'
+import { formatClock, formatLongDate, isWindowPast, monthOf, shiftMonth, shrineNow, type ShrineNow } from '../lib/time'
 
 /** Re-read the IST clock once a minute, so the status, past windows and counts stay current. */
 function useShrineClock(): ShrineNow {
@@ -39,7 +38,7 @@ function SanctumStatus({ slots, now }: { slots: SlotOut[]; now: ShrineNow }) {
         </h2>
         <p className="mt-3 text-ink-2">
           {live
-            ? `Window ${formatClock(live.start_time)} to ${formatClock(live.end_time)}, ${live.available} of ${CAPACITY} places free.`
+            ? `Window ${formatClock(live.start_time)} to ${formatClock(live.end_time)}, ${live.available} ${live.available === 1 ? 'place' : 'places'} free.`
             : `Next aarti: ${next.name.toLowerCase()} at ${formatClock(`${next.time}:00`)}${next.tomorrow ? ' tomorrow' : ''} (${next.note.toLowerCase()}).`}
         </p>
       </div>
@@ -99,55 +98,90 @@ function LunarHighlight({ now }: { now: ShrineNow }) {
           </p>
           {event.requires_slot_booking ? <p className="mt-1 text-xs text-kumkum">Slot booking required</p> : null}
           {event.description ? <p className="mt-3 max-w-xl leading-relaxed">{event.description}</p> : null}
-          <p className="mt-2 text-xs text-ink-2">Lunar dates are approximate. Confirm them against the local panchang.</p>
         </div>
       )}
     </section>
   )
 }
 
-function isBookable(s: SlotOut, now: ShrineNow): boolean {
-  return s.status === 'open' && s.available > 0 && !isWindowPast(s.slot_date, s.end_time, now)
+function shiftMonthLabel(month: string): string {
+  const [y, m] = month.split('-').map(Number)
+  return new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' })
 }
 
-function SlotPicker({
-  slots,
+/** The booking calendar: a month grid on the left, the chosen day's windows on the right. */
+const NO_SLOTS: SlotOut[] = []
+
+function BookingCalendar({
+  month,
+  monthData,
   error,
   now,
+  selectedDate,
+  onMonth,
+  onSelectDate,
   onPick,
   onRetry,
 }: {
-  slots: SlotOut[] | null
+  month: string
+  monthData: { month: string; slots: SlotOut[]; events: ShrineEventOut[] } | null
   error: string | null
   now: ShrineNow
+  selectedDate: string | null
+  onMonth: (month: string) => void
+  onSelectDate: (iso: string) => void
   onPick: (slot: SlotOut) => void
   onRetry: () => void
 }) {
-  const [day, setDay] = useState<string | null>(null)
+  const current = monthData?.month === month ? monthData : null
+  // While a new month loads, the last layout stays on screen (dimmed), so the page does not shrink and jump.
+  const loading = current === null
+  const slots = current?.slots ?? NO_SLOTS
+  const hasLoadedOnce = monthData !== null
+  const listRef = useRef<HTMLDivElement>(null)
 
-  const days = useMemo(() => {
-    const byDate = new Map<string, SlotOut[]>()
-    for (const s of slots ?? []) byDate.set(s.slot_date, [...(byDate.get(s.slot_date) ?? []), s])
-    return [...byDate.entries()].sort(([a], [b]) => a.localeCompare(b))
-  }, [slots])
+  const daysWithWindows = useMemo(() => new Set((slots ?? []).map((s) => s.slot_date)), [slots])
+  const eventsByDate = useMemo(
+    () => new Map((current?.events ?? []).map((e) => [e.event_date, e])),
+    [current],
+  )
+  // The day shown: the one the visitor picked, or the first bookable day in the month.
+  const defaultDay = useMemo(
+    () => firstBookableDay(monthCells(month), now.date, daysWithWindows),
+    [month, now.date, daysWithWindows],
+  )
+  const activeDay = selectedDate && daysWithWindows.has(selectedDate) ? selectedDate : defaultDay
+  const dayEvent = activeDay ? eventsByDate.get(activeDay) ?? null : null
+  const dayWindows = (slots ?? []).filter((s) => s.slot_date === activeDay).sort((a, b) => a.start_time.localeCompare(b.start_time))
+  // The earliest window that has not ended and still has room.
+  const nextAvailable = dayWindows.find((s) => !isWindowPast(s.slot_date, s.end_time, now) && s.status === 'open' && s.available > 0)
 
-  // Default to the first day that still has a bookable window, not just the first day listed.
-  const firstBookable = days.find(([, list]) => list.some((s) => isBookable(s, now)))?.[0]
-  const activeDay = day && days.some(([d]) => d === day) ? day : firstBookable ?? days[0]?.[0] ?? null
-  const activeSlots = days.find(([d]) => d === activeDay)?.[1] ?? []
+  // Place the earliest open window at the top of the list, once per load or date change.
+  // Ended windows stay above it, so the visitor can scroll back to them. Only the list
+  // scrolls: scrollIntoView and window scrolling are not used, so the page never moves.
+  // offsetTop is measured from the list, which is the offset parent (position: relative).
+  const nextId = nextAvailable?.id ?? null
+  const positionedFor = useRef<string | null>(null)
+  useEffect(() => {
+    const list = listRef.current
+    if (!list || loading || !activeDay) return
+    const key = `${month}|${activeDay}`
+    if (positionedFor.current === key) return
+    positionedFor.current = key
+    if (nextId === null) return
+    const target = list.querySelector<HTMLElement>(`[data-slot-id="${nextId}"]`)
+    if (target) list.scrollTop = target.offsetTop
+  }, [loading, month, activeDay, nextId])
 
   return (
-    <section aria-labelledby="picker-heading" className="animate-mask-wipe space-y-6">
+    <section aria-labelledby="picker-heading" className="animate-mask-wipe space-y-8" style={{ overflowAnchor: 'none' }}>
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h2 id="picker-heading" className="font-display text-4xl">
             Reserve your place
           </h2>
-          <p className="mt-2 max-w-xl text-ink-2">
-            Each window lasts fifteen minutes. Choose a time that suits you.
-          </p>
+          <p className="mt-2 max-w-xl text-ink-2">Pick a day, then a fifteen-minute window. Times are in Indian Standard Time.</p>
         </div>
-        <p className="text-xs text-ink-2">Times are in Indian Standard Time.</p>
       </div>
 
       {error ? (
@@ -159,98 +193,174 @@ function SlotPicker({
         </p>
       ) : null}
 
-      {slots === null && !error ? <p className="text-ink-2">Loading windows&hellip;</p> : null}
-      {slots !== null && days.length === 0 ? <p className="text-ink-2">No darshan windows are open in the next two weeks.</p> : null}
+      {!hasLoadedOnce && !error ? <p className="text-ink-2">Loading the month&hellip;</p> : null}
 
-      {days.length > 0 ? (
-        <>
-          <div role="tablist" aria-label="Days with windows" className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
-            {days.map(([d]) => (
+      {hasLoadedOnce || loading ? (
+        <div aria-busy={loading} className={`transition-opacity ${loading ? 'opacity-60' : ''}`}>
+        {/* items-start: the right column is padded by the nav row's height, so the weekday row and the selected-date heading share one top line. */}
+        <div className="grid items-start gap-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-14">
+          <div className="min-w-0 min-h-[26rem]">
+            <div className="mb-3 flex h-9 items-center justify-center gap-4">
               <button
-                key={d}
-                role="tab"
-                aria-selected={d === activeDay}
-                onClick={() => setDay(d)}
-                className={`min-h-11 shrink-0 rounded-md border px-4 text-sm tabular-nums transition-colors ${
-                  d === activeDay ? 'border-kumkum bg-kumkum text-canvas' : 'border-brass hover:bg-parchment'
-                }`}
+                type="button"
+                disabled={isCurrentMonthOf(month, now)}
+                onClick={() => onMonth(shiftMonth(month, -1))}
+                className="h-9 rounded-md border border-brass px-3 text-sm hover:bg-parchment disabled:opacity-40"
               >
-                {formatDayLabel(d)}
+                Previous
               </button>
-            ))}
+              <p className="min-w-40 text-center font-medium">{shiftMonthLabel(month)}</p>
+              <button
+                type="button"
+                onClick={() => onMonth(shiftMonth(month, 1))}
+                className="h-9 rounded-md border border-brass px-3 text-sm hover:bg-parchment"
+              >
+                Next
+              </button>
+            </div>
+            <DateGrid
+              month={month}
+              today={now.date}
+              daysWithWindows={daysWithWindows}
+              eventsByDate={eventsByDate}
+              selected={activeDay}
+              onSelect={onSelectDate}
+            />
           </div>
 
-          <ul role="list" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {activeSlots.map((s) => {
-              const past = isWindowPast(s.slot_date, s.end_time, now)
-              const full = s.available <= 0 || s.status !== 'open'
-              const disabled = past || full
-              return (
-                <li key={s.id}>
-                  <button
-                    type="button"
-                    disabled={disabled}
-                    onClick={() => onPick(s)}
-                    className="flex min-h-11 w-full items-center justify-between gap-3 rounded-md border border-brass bg-parchment px-4 py-3 text-left transition-colors hover:border-kumkum disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    <span className="tabular-nums">
-                      <span className="block font-medium">
-                        {formatClock(s.start_time)} &ndash; {formatClock(s.end_time)}
-                      </span>
-                      <span className="block text-xs text-ink-2">
-                        {past ? 'Ended' : full ? 'Full' : `${s.available} ${s.available === 1 ? 'place' : 'places'} free`}
-                      </span>
-                    </span>
-                  </button>
-                </li>
-              )
-            })}
-          </ul>
-        </>
+          <div className="min-w-0">
+            {/* Fixed-height slot panel: it stays the same size while a month or day loads. */}
+            <div className="mb-3 flex h-9 items-center justify-between gap-4 border-b border-brass/60">
+              <p className="whitespace-nowrap font-display text-2xl leading-none">
+                {activeDay ? formatLongDate(activeDay) : '\u00a0'}
+              </p>
+              <p
+                title={dayEvent?.title}
+                className={`min-w-0 truncate text-[11px] uppercase tracking-[0.14em] ${dayEvent ? 'text-kumkum' : 'text-ink-2'}`}
+              >
+                {dayEvent
+                  ? `${dayEvent.title}${dayEvent.requires_slot_booking ? '' : ' · walk-in'}`
+                  : 'Select a 15-minute window'}
+              </p>
+            </div>
+            <div
+              ref={listRef}
+              className="relative h-[430px] overflow-y-auto rounded-md border border-brass bg-canvas p-2 pr-3 [scrollbar-color:var(--color-brass)_transparent] [scrollbar-width:thin]"
+            >
+              {activeDay ? (
+              <ul role="list" className="grid gap-3">
+                {dayWindows.map((s) => {
+                  const past = isWindowPast(s.slot_date, s.end_time, now)
+                  const full = s.available <= 0 || s.status !== 'open'
+                  const disabled = past || full
+                  const isNext = nextAvailable?.id === s.id
+                  return (
+                    <li key={s.id} data-slot-id={s.id}>
+                      <button
+                        type="button"
+                        disabled={disabled}
+                        onClick={() => onPick(s)}
+                        className={`flex min-h-11 w-full items-center justify-between gap-3 rounded-md border bg-parchment px-4 py-3 text-left transition-colors hover:border-kumkum disabled:cursor-not-allowed disabled:opacity-50 ${
+                          isNext ? 'border-kumkum' : 'border-brass'
+                        }`}
+                      >
+                        <span className="tabular-nums">
+                          <span className="block font-medium">
+                            {formatClock(s.start_time)} &ndash; {formatClock(s.end_time)}
+                          </span>
+                          <span className="block text-xs text-ink-2">
+                            {past ? 'Ended' : full ? 'Full' : `${s.available} ${s.available === 1 ? 'place' : 'places'} free`}
+                            {isNext ? ' · Next available' : ''}
+                          </span>
+                        </span>
+                      </button>
+                    </li>
+                  )
+                })}
+              </ul>
+              ) : (
+                <p className="p-3 text-ink-2">{loading ? '' : 'No darshan windows are open for the rest of this month.'}</p>
+              )}
+            </div>
+          </div>
+        </div>
+        </div>
       ) : null}
     </section>
   )
 }
 
+function isCurrentMonthOf(month: string, now: ShrineNow): boolean {
+  return month === now.date.slice(0, 7)
+}
+
 export function HomePage() {
   const now = useShrineClock()
-  const [slots, setSlots] = useState<SlotOut[] | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const [month, setMonth] = useState(() => monthOf(now.date))
+  const [selectedDate, setSelectedDate] = useState<string | null>(null)
+  const [monthData, setMonthData] = useState<{ month: string; slots: SlotOut[]; events: ShrineEventOut[] } | null>(null)
+  const [monthError, setMonthError] = useState<string | null>(null)
+  const [todaySlots, setTodaySlots] = useState<SlotOut[]>([])
   const [version, setVersion] = useState(0)
   const [selectedId, setSelectedId] = useState<number | null>(null)
   const [openCount, setOpenCount] = useState(0)
 
-  // One fetch serves the status card and the picker. It reruns on each minute tick,
-  // after a booking, and on retry. Previous data stays on screen while it loads.
+  // Today's windows feed the status card, whichever month is on screen.
   useEffect(() => {
     let cancelled = false
     api
-      .listSlots({ date_from: now.date, date_to: addDays(now.date, PICKER_DAYS), available_only: false })
-      .then((s) => {
-        if (!cancelled) {
-          setSlots(s)
-          setError(null)
-        }
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) setError(err instanceof ApiError ? err.message : 'Windows could not be loaded.')
-      })
+      .listSlots({ date_from: now.date, date_to: now.date, available_only: false })
+      .then((s) => !cancelled && setTodaySlots(s))
+      .catch(() => !cancelled && setTodaySlots([]))
     return () => {
       cancelled = true
     }
   }, [now.date, now.time, version])
 
+  // The displayed month's windows and observances. Reloads on month change, booking and retry.
+  useEffect(() => {
+    let cancelled = false
+    const [y, m] = month.split('-').map(Number)
+    const first = `${month}-01`
+    const last = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10)
+    Promise.all([
+      api.listSlots({ date_from: first, date_to: last, available_only: false }),
+      api.monthEvents(month),
+    ])
+      .then(([slots, events]) => {
+        if (cancelled) return
+        setMonthData({ month, slots, events })
+        setMonthError(null)
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) setMonthError(err instanceof ApiError ? err.message : 'The calendar could not be loaded.')
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [month, version])
+
   // Look the slot up by id each render, so the drawer shows the refreshed count after a slot_full.
-  const selected = useMemo(() => (slots ?? []).find((s) => s.id === selectedId) ?? null, [slots, selectedId])
+  const selected = useMemo(
+    () => (monthData?.slots ?? []).find((s) => s.id === selectedId) ?? null,
+    [monthData, selectedId],
+  )
 
   return (
     <div className="space-y-20">
-      <SanctumStatus slots={slots ?? []} now={now} />
+      <SanctumStatus slots={todaySlots} now={now} />
       <LunarHighlight now={now} />
-      <SlotPicker
-        slots={slots}
-        error={error}
+      <BookingCalendar
+        month={month}
+        monthData={monthData}
+        error={monthError}
         now={now}
+        selectedDate={selectedDate}
+        onMonth={(next) => {
+          setMonth(next)
+          setSelectedDate(null)
+        }}
+        onSelectDate={setSelectedDate}
         onPick={(s) => {
           setSelectedId(s.id)
           setOpenCount((n) => n + 1)

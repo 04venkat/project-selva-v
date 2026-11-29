@@ -6,6 +6,10 @@
 
 The shrine exists so that devotees can stop, pause and offer something to Vinayagar on their way through the day. It is a small, open shrine, and its size is part of its character.
 
+## Establishment
+
+Selva Vinayagar Shrine was established on 8 February 1992, and its kumbhabhishekam (consecration) was held on the same day. It stands at Vada Agaram Street, 146 Nelson Manickam Road, Chennai 600027.
+
 ## How the Shrine Began
 
 > PLACEHOLDER. Replace with the verified history from the founding family or the shrine committee: the year it was established, who began it, and how it came to be in its present place.

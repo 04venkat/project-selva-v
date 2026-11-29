@@ -27,30 +27,28 @@ const SLOTS: SlotOut[] = [
   slot({ id: 201, start_time: '06:00:00', end_time: '06:15:00', booked_count: 2, available: 4 }), // ended
   slot({ id: 202, start_time: '06:15:00', end_time: '06:30:00', booked_count: 6, available: 0 }), // full
   slot({ id: 203, start_time: '06:30:00', end_time: '06:45:00', booked_count: 0, available: 6 }), // free
+  // A later day, for the date-selection test. Its first window is full, so the first bookable one is second.
+  slot({ id: 301, slot_date: '2026-12-06', start_time: '06:00:00', end_time: '06:15:00', booked_count: 6, available: 0 }),
+  slot({ id: 302, slot_date: '2026-12-06', start_time: '06:15:00', end_time: '06:30:00' }),
 ]
 
-const TUESDAY_EVENT: ShrineEventOut = {
+// Observances as the seed now writes them: no weekly Tuesday events.
+const SANKATAHARA_EVENT: ShrineEventOut = {
   id: 1,
   event_date: '2026-12-01',
-  title: 'Tuesday Darshan',
-  lunar_tithi: null,
-  description: 'Weekly darshan for Ganesha, with booked windows.',
+  title: 'Sankatahara Chaturthi',
+  lunar_tithi: 'Krishna Chaturthi',
+  description: 'Krishna Chaturthi, observed with a fast that is broken after moonrise.',
   requires_slot_booking: true,
-  ritual_schedule_json: {
-    windows: [
-      { start: '06:00', end: '09:00' },
-      { start: '17:00', end: '20:00' },
-    ],
-    slot_minutes: 15,
-  },
+  ritual_schedule_json: { moment: 'moonrise', moment_ist: '20:22' },
 }
 
-const WALK_IN_EVENT: ShrineEventOut = {
+const PURNIMA_EVENT: ShrineEventOut = {
   id: 2,
   event_date: '2026-12-06',
-  title: 'Open walk-in puja',
-  lunar_tithi: null,
-  description: 'No booking needed.',
+  title: 'Purnima',
+  lunar_tithi: 'Purnima',
+  description: 'Full-moon day. Walk-in visitors are welcome without a booking.',
   requires_slot_booking: false,
   ritual_schedule_json: null,
 }
@@ -109,7 +107,7 @@ function routeApi(overrides: { cancelled?: boolean } = {}) {
     }
     if (path === '/api/shrine/events') {
       const month = url.searchParams.get('month')
-      if (month === '2026-12') return jsonResponse(200, [TUESDAY_EVENT, WALK_IN_EVENT])
+      if (month === '2026-12') return jsonResponse(200, [SANKATAHARA_EVENT, PURNIMA_EVENT])
       return jsonResponse(200, [])
     }
     if (path === '/api/shrine/heritage') return jsonResponse(200, HERITAGE)
@@ -126,6 +124,51 @@ function routeApi(overrides: { cancelled?: boolean } = {}) {
     }
     return jsonResponse(500, { detail: `unmocked ${method} ${path}` })
   })
+}
+
+/** jsdom has no layout. Each slot is given an offset of 60px per position in its list, and
+ * the list's scrollTop is kept as a plain number, so the positioning can be asserted.
+ */
+function mockSlotOffsets() {
+  const proto = HTMLElement.prototype as unknown as Record<string, unknown>
+  const originalOffsetTop = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetTop')
+  const originalScrollTop = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop')
+  const offsetOf = (id: string) => {
+    const el = document.querySelector<HTMLElement>(`[data-slot-id="${id}"]`)
+    if (!el) throw new Error(`no slot ${id}`)
+    return 60 * Array.from(el.parentElement!.children).indexOf(el)
+  }
+  Object.defineProperty(HTMLElement.prototype, 'offsetTop', {
+    configurable: true,
+    get(this: HTMLElement) {
+      const id = this.getAttribute('data-slot-id')
+      if (!id) return 0
+      return 60 * Array.from(this.parentElement!.children).indexOf(this)
+    },
+  })
+  const store = new WeakMap<Element, number>()
+  Object.defineProperty(Element.prototype, 'scrollTop', {
+    configurable: true,
+    get(this: Element) {
+      return store.get(this) ?? 0
+    },
+    set(this: Element, v: number) {
+      store.set(this, v)
+    },
+  })
+  return {
+    offsetOf,
+    restore() {
+      if (originalOffsetTop) Object.defineProperty(HTMLElement.prototype, 'offsetTop', originalOffsetTop)
+      else delete proto.offsetTop
+      if (originalScrollTop) Object.defineProperty(Element.prototype, 'scrollTop', originalScrollTop)
+    },
+  }
+}
+
+function slotList(): HTMLElement {
+  const el = document.querySelector<HTMLElement>('[data-slot-id]')!
+  return el.parentElement!.parentElement!
 }
 
 let fetchMock: ReturnType<typeof routeApi>
@@ -153,7 +196,7 @@ describe('HomePage', () => {
     const full = screen.getByText('Full').closest('button')
     expect(full).toBeDisabled()
 
-    const free = screen.getByText('6 places free').closest('button')
+    const free = screen.getByText(/6 places free/).closest('button')
     expect(free).toBeEnabled()
     await user.click(free!)
     expect(await screen.findByRole('dialog', { name: 'Book a darshan window' })).toBeInTheDocument()
@@ -162,7 +205,7 @@ describe('HomePage', () => {
   it('shows the lunar highlight as today’s when the observance is today', async () => {
     render(<HomePage />)
     expect(await screen.findByText(/Today.s lunar highlight/)).toBeInTheDocument()
-    expect(await screen.findByRole('heading', { name: 'Tuesday Darshan' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Sankatahara Chaturthi' })).toBeInTheDocument()
   })
 
   it('reports the next aarti using IST, not the visitor’s zone', async () => {
@@ -177,16 +220,106 @@ describe('HomePage', () => {
     expect(await screen.findByText(/Next aarti: morning aarti at 7:00 AM tomorrow/)).toBeInTheDocument()
   })
 
-  it('defaults to the first day with a bookable window', async () => {
+  it('defaults the calendar to the first bookable day and marks observance days', async () => {
     render(<HomePage />)
-    const tab = await screen.findByRole('tab', { name: /1 Dec/ })
-    expect(tab).toHaveAttribute('aria-selected', 'true')
+    const day = await screen.findByRole('button', { name: /Tuesday, 1 December 2026, Sankatahara Chaturthi/ })
+    expect(day).toHaveAttribute('aria-pressed', 'true')
+    expect(day).toHaveAttribute('title', 'Sankatahara Chaturthi')
+    expect(screen.getByRole('button', { name: /Sunday, 6 December 2026, Purnima/ })).toBeInTheDocument()
+  })
+
+  it('marks the earliest open window on the chosen day, skipping ended ones', async () => {
+    render(<HomePage />)
+    expect(await screen.findByText(/Next available/)).toBeInTheDocument()
+    const next = screen.getByText(/Next available/).closest('button')
+    expect(next).toHaveTextContent('6:30 AM')
+  })
+
+  it('keeps ended windows above the first bookable one and scrolls the list to it on load', async () => {
+    const offsets = mockSlotOffsets()
+    try {
+      render(<HomePage />)
+      await screen.findByText(/Next available/)
+      const list = slotList()
+      // The ended window (201) is still rendered, above the first bookable window (203).
+      const ids = Array.from(list.querySelectorAll('[data-slot-id]')).map((el) => el.getAttribute('data-slot-id'))
+      expect(ids).toEqual(['201', '202', '203'])
+      expect(list.scrollTop).toBe(offsets.offsetOf('203'))
+      expect(list.scrollTop).toBeGreaterThan(0)
+    } finally {
+      offsets.restore()
+    }
+  })
+
+  it('repositions on date selection, without scrolling the page, and then leaves scrolling to the visitor', async () => {
+    const user = userEvent.setup()
+    const offsets = mockSlotOffsets()
+    const windowScroll = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+    try {
+      render(<HomePage />)
+      await screen.findByText(/Next available/)
+      const list = slotList()
+      expect(list.scrollTop).toBe(offsets.offsetOf('203'))
+
+      // The visitor scrolls up to see the ended windows. Nothing snaps them back.
+      list.scrollTop = 0
+      await new Promise((r) => setTimeout(r, 10))
+      expect(list.scrollTop).toBe(0)
+
+      await user.click(screen.getByRole('button', { name: /Sunday, 6 December 2026/ }))
+      await screen.findByRole('button', { name: /6:00 AM/ })
+      expect(offsets.offsetOf('302')).toBe(60)
+      await waitFor(() => expect(slotList().scrollTop).toBe(offsets.offsetOf('302')))
+      expect(windowScroll).not.toHaveBeenCalled()
+      expect(window.scrollY).toBe(0)
+    } finally {
+      windowScroll.mockRestore()
+      offsets.restore()
+    }
+  })
+
+  it('never scrolls the page when the month changes', async () => {
+    const user = userEvent.setup()
+    const windowScroll = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+    // jsdom does not implement scrollIntoView, so install a spy for the test only.
+    const elementProto = Element.prototype as unknown as { scrollIntoView?: () => void }
+    const scrollIntoView = vi.fn()
+    elementProto.scrollIntoView = scrollIntoView
+    try {
+      render(<HomePage />)
+      await screen.findByRole('button', { name: /Tuesday, 1 December 2026/ })
+      await user.click(screen.getByRole('button', { name: 'Next' }))
+      await screen.findByRole('button', { name: /Friday, 1 January 2027/ })
+      await user.click(screen.getByRole('button', { name: 'Previous' }))
+      await screen.findByRole('button', { name: /Tuesday, 1 December 2026/ })
+      expect(windowScroll).not.toHaveBeenCalled()
+      expect(scrollIntoView).not.toHaveBeenCalled()
+    } finally {
+      windowScroll.mockRestore()
+      delete elementProto.scrollIntoView
+    }
+  })
+
+  it('keeps the calendar on screen while another month loads, so the page does not jump', async () => {
+    const user = userEvent.setup()
+    render(<HomePage />)
+    await screen.findByRole('button', { name: /Tuesday, 1 December 2026/ })
+    await user.click(screen.getByRole('button', { name: 'Next' }))
+    expect(screen.queryByText('Loading the month…')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Previous' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: /Friday, 1 January 2027/ })).toBeInTheDocument()
+  })
+
+  it('disables days with no windows', async () => {
+    render(<HomePage />)
+    const noWindows = await screen.findByRole('button', { name: /Wednesday, 2 December 2026, no windows/ })
+    expect(noWindows).toBeDisabled()
   })
 
   it('books a free window and shows the reference code', async () => {
     const user = userEvent.setup()
     render(<HomePage />)
-    await user.click(await screen.findByText('6 places free').then((el) => el.closest('button')!))
+    await user.click(await screen.findByText(/6 places free/).then((el) => el.closest('button')!))
 
     const dialog = await screen.findByRole('dialog')
     await user.type(within(dialog).getByLabelText('Name'), 'Asha')
@@ -201,7 +334,7 @@ describe('HomePage', () => {
   it('closes the drawer with an exit, not an instant unmount', async () => {
     const user = userEvent.setup()
     render(<HomePage />)
-    await user.click(await screen.findByText('6 places free').then((el) => el.closest('button')!))
+    await user.click(await screen.findByText(/6 places free/).then((el) => el.closest('button')!))
     const dialog = await screen.findByRole('dialog')
 
     await user.click(within(dialog).getByRole('button', { name: 'Close' }))
@@ -213,10 +346,10 @@ describe('HomePage', () => {
 })
 
 describe('CalendarPage', () => {
-  it('badges slot-enforced and walk-in days and shows the window times', async () => {
+  it('badges slot-enforced and walk-in days', async () => {
     render(<CalendarPage />)
     expect(await screen.findByRole('heading', { name: 'December 2026' })).toBeInTheDocument()
-    expect(await screen.findByText('Windows: 6:00 AM to 9:00 AM and 5:00 PM to 8:00 PM')).toBeInTheDocument()
+    expect(await screen.findByText('Sankatahara Chaturthi')).toBeInTheDocument()
     expect(screen.getAllByText(/Slot-enforced/).length).toBeGreaterThan(0)
     expect(screen.getAllByText('Walk-in').length).toBeGreaterThan(0)
   })
@@ -224,7 +357,7 @@ describe('CalendarPage', () => {
   it('fetches the next month when asked', async () => {
     const user = userEvent.setup()
     render(<CalendarPage />)
-    await screen.findByText('Tuesday Darshan')
+    await screen.findByText('Sankatahara Chaturthi')
     await user.click(screen.getByRole('button', { name: 'Next month' }))
     expect(await screen.findByText('No observances are listed for this month.')).toBeInTheDocument()
     expect(fetchMock.mock.calls.some(([u]) => String(u).includes('month=2027-01'))).toBe(true)

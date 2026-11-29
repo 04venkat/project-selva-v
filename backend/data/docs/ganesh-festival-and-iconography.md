@@ -1,18 +1,16 @@
 # Ganesh Festival and Iconography
 
-> Starter notes on general Ganesha tradition. Local practice varies, so the shrine committee should confirm dates and rites against the local panchang.
-
 ## Vinayaka Chaturthi
 
 Vinayaka Chaturthi is observed once a year, in the Bhadrapada month (usually August or September). It falls on the fourth tithi of the waxing moon (Shukla Chaturthi), about three to four days after the new moon. It is the principal festival of Ganesha, celebrated with the installation of images, prayers and the offering of modak. The exact date is set by the panchang each year.
 
-## Sankashti Chaturthi
+## Sankatahara Chaturthi (also called Sankashti Chaturthi)
 
-Sankashti Chaturthi falls on the fourth tithi of the waning moon (Krishna Chaturthi), about three to four days after the full moon. Devotees keep a fast and break it after moonrise. For this reason the shrine's darshan windows for Sankashti are held in the evening.
+Sankatahara Chaturthi, also called Sankashti Chaturthi, is the fourth tithi of the waning moon (Krishna Chaturthi), about three to four days after the full moon. It is observed on the day when Krishna Chaturthi prevails at moonrise. Devotees keep a fast and break it after moonrise. The shrine's darshan windows on this day follow the usual schedule, and the day needs a booking.
 
 ## Tuesdays
 
-Tuesday is a weekly day of worship for Ganesha in many households. The shrine opens darshan windows on Tuesdays for devotees who cannot come on a festival day.
+Tuesday is a weekly day of worship for Ganesha in many households. Tuesdays are regular darshan days at the shrine, and no special observance is listed unless a lunar observance falls on the day.
 
 ## Iconography of Ganesha
 

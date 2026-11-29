@@ -25,6 +25,15 @@ from app.schemas import ChatTurn, Passage
 
 pytestmark = pytest.mark.asyncio(loop_scope="session")
 
+BROKEN_TUSK_HISTORY = [
+    {"role": "user", "content": "Why is Ganesha often shown with one tusk?"},
+    {
+        "role": "assistant",
+        "content": "In one well-known story, Ganesha broke off one of his own tusks to use as a pen "
+        "while he wrote down the Mahabharata as Vyasa dictated it.",
+    },
+]
+
 PARENTS_HISTORY = [
     {"role": "user", "content": "Who are Ganesha's parents?"},
     {"role": "assistant", "content": "Ganesha's parents are Shiva and Parvati [1]."},
@@ -52,9 +61,11 @@ def _api_error(code: int) -> APIError:
 def _fake_client(outcomes: dict[str, list]) -> SimpleNamespace:
     queues = {m: list(v) for m, v in outcomes.items()}
     calls: list[str] = []
+    prompts: list[str] = []
 
     async def generate_content(model, contents, config):
         calls.append(model)
+        prompts.append(contents)
         outcome = queues[model].pop(0)
         if isinstance(outcome, Exception):
             raise outcome
@@ -62,6 +73,7 @@ def _fake_client(outcomes: dict[str, list]) -> SimpleNamespace:
 
     client = SimpleNamespace(aio=SimpleNamespace(models=SimpleNamespace(generate_content=generate_content)))
     client.calls = calls  # type: ignore[attr-defined]
+    client.prompts = prompts  # type: ignore[attr-defined]
     return client
 
 
@@ -219,3 +231,55 @@ async def test_history_citation_markers_do_not_reach_the_prompt():
     assert "[1" not in conversation
     assert "Parvati is his mother." in conversation
     assert prompt.index("CONTEXT:") < prompt.index("CONVERSATION SO FAR") < prompt.index("QUESTION: elaborate")
+
+
+VYASA_CHUNK = RetrievedChunk(
+    source_doc="Sacred Figures and Temple Terms",
+    section_title="Sage Vyasa and the Mahabharata",
+    content="Sage Vyasa and the Mahabharata. Vyasa is the sage credited with composing the Mahabharata.",
+    distance=0.19,
+)
+
+
+async def test_whos_vyasa_after_broken_tusk_answer_is_answered_from_the_corpus(chat_client, pipeline):
+    """The condensed follow-up keeps the anchor from the answer, so the retrieval and the
+    refusal gate both see Vyasa in the context of the Mahabharata. The answer is grounded
+    in the Vyasa passage and is not refused.
+    """
+    pipeline.condense.return_value = "Sage Vyasa who dictated the Mahabharata to Ganesha"
+    pipeline.search.return_value = [VYASA_CHUNK]
+    pipeline.generate.return_value = (
+        "Sage Vyasa is the sage credited with composing the Mahabharata, the great epic.",
+        PRIMARY_MODEL,
+    )
+
+    body = await _ask(chat_client, _unique("whos vyasa"), BROKEN_TUSK_HISTORY)
+
+    assert body["mode"] == "generated"
+    assert body["citations"] == [
+        {"source_doc": "Sacred Figures and Temple Terms", "section_title": "Sage Vyasa and the Mahabharata"}
+    ]
+    assert pipeline.embed.await_args.args[2] == "Sage Vyasa who dictated the Mahabharata to Ganesha"
+
+
+async def test_apple_stock_price_after_broken_tusk_answer_is_still_refused(chat_client, pipeline):
+    pipeline.condense.return_value = "Apple's stock price"
+    pipeline.search.return_value = [_chunk(0.49)]
+
+    body = await _ask(chat_client, _unique("what is Apple's stock price?"), BROKEN_TUSK_HISTORY)
+
+    assert body["mode"] == "refused"
+    pipeline.generate.assert_not_awaited()
+
+
+async def test_condenser_prompt_carries_the_conversation_and_the_follow_up():
+    """The condenser sees the prior answer, so it can keep the anchor for "whos vyasa"."""
+    client = _fake_client({PRIMARY_MODEL: ["Sage Vyasa who dictated the Mahabharata to Ganesha"]})
+    history = [ChatTurn(**t) for t in BROKEN_TUSK_HISTORY]
+
+    query = await condense_query(client, history, "whos vyasa")
+
+    assert query == "Sage Vyasa who dictated the Mahabharata to Ganesha"
+    prompt = client.prompts[0]
+    assert "Ganesha broke off one of his own tusks" in prompt
+    assert prompt.rstrip().endswith("LATEST MESSAGE: whos vyasa")

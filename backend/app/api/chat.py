@@ -37,7 +37,7 @@ from app.cache.redis_client import (
 )
 from app.db.session import get_db
 from app.deps import get_genai, get_redis
-from app.rag.llm import generate_answer, standalone_query
+from app.rag.llm import generate_answer, standalone_query, strip_citation_markers
 from app.rag.retriever import RAG_MAX_DISTANCE, RetrievedChunk, embed_query_cached, search
 from app.schemas import ChatRequest, ChatResponse, Citation, Passage
 
@@ -48,8 +48,7 @@ CHAT_RATE_WINDOW_S = 60
 GENERATION_BUDGET_S = 10.0
 
 REFUSAL = (
-    "I can't find that in the shrine's documents, so I won't guess. "
-    "Please ask the shrine volunteers directly."
+    "I'm only able to help with questions about Selva Vinayagar Shrine, Lord Ganesha, darshan timings, and festival observances. For anything else, feel free to check with the shrine volunteers when you visit."
 )
 REFUSAL_MARKER = "i can't find that in the shrine's documents"  # must match SYSTEM_INSTRUCTION
 DEGRADED = (
@@ -175,6 +174,9 @@ async def chat(
     if REFUSAL_MARKER in answer.lower().replace("’", "'"):
         return ChatResponse(answer=REFUSAL, citations=[], mode="refused")
 
+    # Reference numbers are removed from the text. Citations stay in the response's
+    # `citations` field for API consumers. The web UI does not display them under answers.
+    answer = strip_citation_markers(answer)
     result = {"answer": answer, "citations": [c.model_dump() for c in citations], "model_used": model_used}
     await cache_set_json(redis, cache_key, result, ttl=CACHE_TTL_S)
     return ChatResponse(**result, mode="generated")
